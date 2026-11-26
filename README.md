@@ -26,10 +26,9 @@ ranks the teams, shows their history and awards achievements for reductions.
   Months of different length are compared by their daily averages. Admins can
   also grant custom achievements ("shoutouts") through the API.
 
-**Sample data:** to try it without a cloud account, dev mode generates sample
-emissions for the teams and evaluates their achievements, as long as no cloud
-provider is enabled (see [Sample data](#sample-data)). The pages `/demo` and
-`/demo/map` show made-up teams in any mode, without touching the database.
+**Demo:** to try it without a cloud account, the pages `/demo` and `/demo/map`
+show made-up teams with generated emissions in any mode, without touching the
+database (see [Demo data](#demo-data)).
 
 **Cloud providers:** AWS is supported through the AWS Sustainability API. The
 GCP provider, based on the Carbon Footprint export to BigQuery, and the Azure
@@ -50,7 +49,7 @@ Lit + TypeScript, built with Vite and served by Quarkus through Quinoa.
 
 `mvn test` needs neither Node.js nor a container runtime.
 
-## Quick start: dev mode with sample data
+## Quick start: dev mode
 
 ```bash
 git clone https://github.com/retit/green-cloud-champions.git
@@ -58,15 +57,18 @@ cd green-cloud-champions
 mvn quarkus:dev
 ```
 
-Then open <http://localhost:8080>. On the first start this:
+Then open <http://localhost:8080/demo> to see the [demo data](#demo-data). On
+the first start this:
 
 - starts a Keycloak container (Dev Services) with the realm `green-software`
   and the users `developer` / `developer` and `admin` / `admin`,
 - creates the H2 database in `./data/greensoft.mv.db`,
-- creates the four sample teams from
-  [`sample-teams.yaml`](src/main/resources/sample-teams.yaml),
-- seeds 14 months of generated [sample data](#sample-data) for them and
-  evaluates the achievements, as no cloud provider is enabled.
+- creates the three sample teams from
+  [`sample-teams.yaml`](src/main/resources/sample-teams.yaml).
+
+Their dashboard, <http://localhost:8080>, stays empty as long as no cloud
+provider is enabled, as nothing is synced then (see
+[Using real AWS data](#using-real-aws-data)).
 
 Security checks are off in dev mode, so you don't need to log in, neither in the
 UI nor for the API. To try the login, start dev mode with
@@ -100,43 +102,24 @@ Ryuk, the Testcontainers cleanup container, doesn't work with rootless Podman;
 the repository already disables it in
 [`testcontainers.properties`](src/main/resources/testcontainers.properties).
 
-## Sample data
+## Demo data
 
-Dev mode seeds sample emissions at every start in which no cloud provider is
-enabled, i.e. none of `AWS_ENABLED`, `GCP_ENABLED` and `AZURE_ENABLED` is
-`true`, also not in the `.env` file. The packaged application and the tests
-never seed any. The demo pages use the same generator, but for teams of their
-own, which are ranked like the real ones but not stored.
+The pages `/demo` and `/demo/map` show four made-up teams in every mode, also
+in the packaged application. The teams are ranked like the real ones, but
+neither stored in nor read from the database.
 
-- **Teams:** every team in the database, the sample teams or those of your own
-  [teams file](#teams-file), with values only for the providers each team has
-  projects with. So you can see your own teams on the dashboard before
-  connecting a cloud account.
-- **Months:** `CARBON_HISTORY_MONTHS` + 1, 14 by default, ending with the
-  previous month, so that the oldest month in the charts can be compared with
-  the one before.
-- **Values:** 40 to 220 kg CO₂e per provider in the latest month, with a trend
-  between 1.5 % growth and 5 % reduction per month and some noise on top. They
-  are random, but derived from the team name, so a team gets the same curve at
-  every start.
-- **Achievements** are evaluated like after a sync, for every month that all
-  teams have data for.
-
-Existing entries are never changed: each start only adds the missing months,
-e.g. a new team's or, at the turn of the month, the new previous month, which
-continues each team's curve. To generate all of it anew, e.g. after changing
-the projects of a team, stop Quarkus and run `rm -rf data`.
-
-Once a provider is enabled, nothing is seeded any more, but the sample data
-already in the database stays: a sync overwrites the sample values of the
-months it fetches, but neither the older months nor the achievements already
-awarded for them. So delete the database before switching to real data.
+- **Months:** the previous month and the 12 before it.
+- **Values:** 40 to 220 kg CO₂e per provider (AWS, Azure and GCP) in the
+  latest month, with a trend between 1.5 % growth and 5 % reduction per month
+  and some noise on top. They are random, but derived from the team name, so a
+  team always gets the same curve.
+- **Achievements** are fixed per team rather than evaluated from the values.
 
 ## Using real AWS data
 
-The [sample data](#sample-data) is only seeded while no provider is enabled. As soon as one is,
-the application fetches the last 12 months from it at every startup (startup
-waits for this) and again at 02:00 on the 25th of every month. AWS publishes a
+Without an enabled provider, nothing is synced. As soon as one is, the
+application fetches the last 12 months from it at every startup (startup waits
+for this) and again at 02:00 on the 25th of every month. AWS publishes a
 month's data around the 21st of the following month.
 
 1. **Credentials.** The application uses `AWS_ACCESS_KEY_ID` and
@@ -155,7 +138,8 @@ month's data around the 21st of the following month.
    export QUARKUS_CONFIG_LOCATIONS=$PWD/my-teams.yaml
    ```
 
-3. **Start** with a fresh database, so no sample data is left over:
+3. **Start** with a fresh database, as the sample teams would otherwise stay
+   in it next to yours:
 
    ```bash
    rm -rf data
@@ -440,10 +424,12 @@ the check themselves.
 - **"Database may be already in use":** another process, e.g. a second dev
   mode or the packaged application, has the H2 file open. Stop it, or give
   one of them a different `DB_FILE`.
-- **No sample data in dev mode:** a cloud provider is enabled, e.g. through
-  `AWS_ENABLED=true` in the `.env` file, so dev mode syncs instead.
-- **Sample data next to real data:** the database still holds the sample data
-  of an earlier dev mode start. Stop Quarkus and run `rm -rf data`.
+- **Empty dashboard in dev mode:** no cloud provider is enabled, so nothing is
+  synced. Enable one (see [Using real AWS data](#using-real-aws-data)) or look
+  at the [demo data](#demo-data).
+- **Sample teams next to your own:** the database still holds the sample teams
+  of an earlier dev mode start, as teams removed from the teams file stay in
+  the database. Stop Quarkus and run `rm -rf data`.
 - **Startup takes long with a provider enabled:** startup waits for the
   initial sync of `CARBON_SYNC_MONTHS` months.
 - **A month is missing for a team:** a month is only stored once every
@@ -455,7 +441,7 @@ the check themselves.
 
 ```
 src/main/java/io/retit/greensoftware/
-  ApplicationStartup    team setup, then the startup sync or the sample data
+  ApplicationStartup    team setup, then the startup sync
   team/                 teams and their cloud projects, set up from the teams file
   emissions/            monthly emissions, reporting periods and reductions
   sync/                 monthly sync of the emissions into the database
@@ -463,7 +449,7 @@ src/main/java/io/retit/greensoftware/
   achievement/          achievements and the rules they are awarded by
   leaderboard/          ranking, company summary and history
   event/                CDI events between the packages
-  demo/                 sample data of dev mode and the demo pages
+  demo/                 made-up teams and emissions of the demo pages
   api/                  the REST API (/api/leaderboard, /api/admin) and its JSON
   web/                  the pages (/, /map, /demo): endpoints and cache
     render/             Qute templates, page layout, scripts and styles

@@ -7,19 +7,14 @@ import io.retit.greensoftware.emissions.Periods;
 import io.retit.greensoftware.leaderboard.Dashboard;
 import io.retit.greensoftware.leaderboard.LeaderboardCalculator.TeamEmissions;
 import io.retit.greensoftware.leaderboard.LeaderboardCalculator;
-import io.retit.greensoftware.team.CloudProvider;
 import io.retit.greensoftware.team.TeamInfo;
 import jakarta.enterprise.context.ApplicationScoped;
 
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * The data of the demo pages: made-up teams with {@link SampleEmissions}. Always the same
- * for a period, and independent of the database.
- */
+/** Made-up teams, always the same for a period and independent of the database. */
 @ApplicationScoped
 public class DemoDataService {
 
@@ -54,7 +49,7 @@ public class DemoDataService {
 
     private static TeamEmissions toTeamEmissions(DemoTeam team, List<String> periods) {
         return new TeamEmissions(team.info(),
-                SampleEmissions.of(team.info().name(), EnumSet.allOf(CloudProvider.class)).in(periods));
+                SampleEmissions.of(team.info().name()).in(periods));
     }
 
     private static List<AwardedAchievement> toAchievements(DemoTeam team, String period) {

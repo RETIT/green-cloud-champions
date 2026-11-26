@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** Syncs the teams' emissions from the enabled cloud providers into the database. */
 @ApplicationScoped
 public class CarbonSyncService {
 
@@ -54,8 +53,6 @@ public class CarbonSyncService {
     /**
      * Syncs the last {@code carbon.sync.months} months, ending with the previous month,
      * the latest one the providers can have published.
-     *
-     * @return the synced periods
      */
     public PeriodRange syncRecentPeriods() {
         PeriodRange range = PeriodRange.ending(Periods.toYearMonth(Periods.previous()), syncConfig.months());
@@ -68,16 +65,14 @@ public class CarbonSyncService {
     }
 
     /**
-     * Syncs all teams for {@code range}, then evaluates the achievements of the newly
-     * complete periods and fires {@link DashboardDataChanged}.
-     *
-     * <p>Runs outside of any transaction, so that no transaction holds a database
-     * connection or runs into its timeout while the provider APIs are called. Reading the
-     * teams and storing each team's data use short transactions of their own.
+     * Runs outside of any transaction, so that no transaction holds a database connection
+     * or runs into its timeout while the provider APIs are called. Reading the teams and
+     * storing each team's data use short transactions of their own.
      */
     @Transactional(Transactional.TxType.NOT_SUPPORTED)
     public void syncRange(PeriodRange range) {
         if (!anyProviderEnabled()) {
+            // Would otherwise overwrite the stored data with entries without emissions
             LOG.infof("No cloud provider enabled, skipping carbon data sync for periods %s.", range);
             return;
         }
@@ -97,7 +92,6 @@ public class CarbonSyncService {
         }
     }
 
-    /** A team and its cloud projects by provider, read at the start of a sync. */
     record TeamProjects(Long teamId, String teamName, Map<CloudProvider, List<CloudProject>> projectsByProvider) {
 
         List<CloudProject> projectsOf(CloudProvider provider) {
@@ -159,10 +153,6 @@ public class CarbonSyncService {
         emissionsByPeriod.forEach((period, emissions) -> storeCarbonEntry(team, period, emissions));
     }
 
-    /**
-     * Without one, a sync is skipped, as it would only overwrite the stored data, e.g. the
-     * dev sample data, with entries without emissions.
-     */
     public boolean anyProviderEnabled() {
         return awsProvider.isEnabled() || azureProvider.isEnabled() || gcpProvider.isEnabled();
     }
@@ -175,7 +165,7 @@ public class CarbonSyncService {
      * Champion.
      */
     @Transactional
-    public void evaluateNewCompletePeriods(List<String> periods) {
+    void evaluateNewCompletePeriods(List<String> periods) {
         List<String> evaluated = AchievementEvaluation.findEvaluatedPeriods(periods);
         List<String> complete = CarbonEntry.findCompletePeriods(periods).reversed();
         for (String period : complete) {
@@ -204,9 +194,8 @@ public class CarbonSyncService {
     }
 
     /**
-     * Sums the provider's emissions over {@code projects} per period. Null if the team has
-     * no data from the provider (disabled, or no projects there); periods that could not
-     * be fetched completely are missing.
+     * Null if the team has no data from the provider (disabled, or no projects there);
+     * periods that could not be fetched completely are missing.
      *
      * @throws CarbonDataUnavailableException if nothing could be fetched
      */
