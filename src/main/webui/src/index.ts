@@ -1,5 +1,5 @@
-import "./components/gsc-sparkline.ts";
-import "./components/gsc-world-map.ts";
+import "./components/gcc-sparkline.ts";
+import "./components/gcc-world-map.ts";
 
 const periodForm = document.querySelector<HTMLFormElement>(".period-form");
 periodForm?.addEventListener("change", () => periodForm.requestSubmit());
@@ -11,10 +11,10 @@ window.addEventListener("pageshow", (e) => {
 
 /** Chart.js is most of the code, so it is loaded once a card with a chart is open. */
 async function loadChart(card: Element) {
-  const chart = card.querySelector("gsc-history-chart");
+  const chart = card.querySelector("gcc-history-chart");
   if (!chart) return;
   try {
-    await import("./components/gsc-history-chart.ts");
+    await import("./components/gcc-history-chart.ts");
   } catch (e) {
     // E.g. the session has expired, or a new version has replaced the file
     console.error("Loading the chart failed.", e);

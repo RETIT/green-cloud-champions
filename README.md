@@ -58,9 +58,9 @@ achievements are fixed per team instead of being evaluated from the values.
 ## Dev mode
 
 On the first start, dev mode (`mvn quarkus:dev`) starts a Keycloak container (Dev Services) with
-the realm `green-software` and the users `developer` / `developer` and
-`admin` / `admin`. It also creates the H2 database in `./data/greensoft.mv.db`
-and the three sample teams from
+the realm `green-cloud-champions` and the users `developer` / `developer` and
+`admin` / `admin`. It also creates the H2 database in
+`./data/green-cloud-champions.mv.db` and the three sample teams from
 [`sample-teams.yaml`](src/main/resources/sample-teams.yaml). Their dashboard at
 <http://localhost:8080> stays empty until a cloud provider is enabled (see
 [Using real AWS data](#using-real-aws-data)).
@@ -160,7 +160,7 @@ project root, which git ignores. This works for all settings except
 `java -jar target/quarkus-app/quarkus-run.jar`, which needs the whole
 `quarkus-app` directory. For a single jar, add
 `-Dquarkus.package.jar.type=uber-jar` and run
-`target/green-software-champions-1.0.0-SNAPSHOT-runner.jar`. CI builds this jar
+`target/green-cloud-champions-1.0.0-SNAPSHOT-runner.jar`. CI builds this jar
 for every push to `main` and every pull request and keeps it for 30 days. The
 application refuses to start if it was built with Quinoa disabled, i.e. without
 the pages' scripts and styles.
@@ -169,9 +169,9 @@ Outside dev mode, the teams file, the database and the identity provider have
 to be configured:
 
 ```bash
-export TEAMS_FILE=/etc/green-champions/teams.yaml   # see "Teams file"
-export DB_FILE=/var/lib/green-champions/greensoft   # H2 file, without .mv.db
-export OIDC_ISSUER_URL=https://keycloak.example.com/realms/green-software
+export TEAMS_FILE=/etc/green-cloud-champions/teams.yaml   # see "Teams file"
+export DB_FILE=/var/lib/green-cloud-champions/database   # H2 file, without .mv.db
+export OIDC_ISSUER_URL=https://keycloak.example.com/realms/green-cloud-champions
 export OIDC_CLIENT_SECRET=<client secret>
 export AWS_ENABLED=true
 java -jar target/quarkus-app/quarkus-run.jar
@@ -186,7 +186,7 @@ The dashboard redirects to an OpenID Connect provider for the login and keeps
 the session in an encrypted cookie. The login returns to the page it was
 started from. `OIDC_ISSUER_URL` is the provider's issuer, to which
 `/.well-known/openid-configuration` is appended. The provider needs a client
-(`OIDC_CLIENT_ID`, `green-champions` by default) with a secret
+(`OIDC_CLIENT_ID`, `green-cloud-champions` by default) with a secret
 (`OIDC_CLIENT_SECRET`) for the authorization code flow. Its redirect URI is the
 application's URL, e.g. `https://champions.example.com/*`, and its post-logout
 redirect URI is `https://champions.example.com/`. If the provider doesn't allow
@@ -203,8 +203,8 @@ overwrites the `X-Forwarded-*` headers.
 
 #### Keycloak
 
-Create a realm, e.g. `green-software`, whose URL
-`https://keycloak.example.com/realms/green-software` is `OIDC_ISSUER_URL`. Add
+Create a realm, e.g. `green-cloud-champions`, whose URL
+`https://keycloak.example.com/realms/green-cloud-champions` is `OIDC_ISSUER_URL`. Add
 the realm roles `user` and `admin` and the client, with *Client
 authentication* and the *Standard flow* enabled and the URLs above as *Valid
 redirect URI* and *Valid post logout redirect URI*. Use the realm for nothing
@@ -260,8 +260,8 @@ quarkus:
     auth:
       roles-mapping:
         # name or ID of the provider's role or group: roles of the application
-        "GSC-Users": user
-        "GSC-Admins": admin,user
+        "GCC-Users": user
+        "GCC-Admins": admin,user
         "3fa85f64-5717-4562-b3fc-2c963f66afa6": user   # Entra ID group ID
 ```
 
@@ -270,20 +270,20 @@ quarkus:
 All settings are in [`application.yaml`](src/main/resources/application.yaml)
 and can be overridden with these environment variables:
 
-| Variable                                     | Default                        | Description                                                                 |
-|----------------------------------------------|--------------------------------|-----------------------------------------------------------------------------|
-| `TEAMS_FILE`                                 | –                              | Path of the [teams file](#teams-file), required outside dev mode            |
-| `DB_FILE`                                    | `./data/greensoft` in dev mode | Path of the H2 database file without `.mv.db`, required outside dev mode    |
-| `OIDC_ISSUER_URL`                            | –                              | Issuer URL of the identity provider, required outside dev mode              |
-| `OIDC_CLIENT_SECRET`                         | –                              | Client secret, required outside dev mode                                    |
-| `OIDC_CLIENT_ID`                             | `green-champions`              | Client ID                                                                   |
-| `OIDC_AUDIENCE`                              | –                              | Required audience of tokens, see [Audience](#audience)                      |
-| `AWS_ENABLED`                                | `false`                        | Fetch carbon data from AWS                                                  |
-| `AWS_REGION`                                 | `us-east-1`                    | Region of the AWS Sustainability API endpoint                               |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | –                              | Static AWS credentials, otherwise the default credentials chain             |
-| `CARBON_SYNC_CRON`                           | `0 0 2 25 * ?`                 | When the scheduled sync runs (Quartz cron, server time zone)                |
-| `CARBON_SYNC_MONTHS`                         | `12`                           | Months fetched per sync, ending with the previous month                     |
-| `CARBON_HISTORY_MONTHS`                      | `13`                           | Months shown in the history charts                                          |
+| Variable                                     | Default                                    | Description                                                              |
+|----------------------------------------------|--------------------------------------------|--------------------------------------------------------------------------|
+| `TEAMS_FILE`                                 | –                                          | Path of the [teams file](#teams-file), required outside dev mode         |
+| `DB_FILE`                                    | `./data/green-cloud-champions` in dev mode | Path of the H2 database file without `.mv.db`, required outside dev mode |
+| `OIDC_ISSUER_URL`                            | –                                          | Issuer URL of the identity provider, required outside dev mode           |
+| `OIDC_CLIENT_SECRET`                         | –                                          | Client secret, required outside dev mode                                 |
+| `OIDC_CLIENT_ID`                             | `green-cloud-champions`                    | Client ID                                                                |
+| `OIDC_AUDIENCE`                              | –                                          | Required audience of tokens, see [Audience](#audience)                   |
+| `AWS_ENABLED`                                | `false`                                    | Fetch carbon data from AWS                                               |
+| `AWS_REGION`                                 | `us-east-1`                                | Region of the AWS Sustainability API endpoint                            |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | –                                          | Static AWS credentials, otherwise the default credentials chain          |
+| `CARBON_SYNC_CRON`                           | `0 0 2 25 * ?`                             | When the scheduled sync runs (Quartz cron, server time zone)             |
+| `CARBON_SYNC_MONTHS`                         | `12`                                       | Months fetched per sync, ending with the previous month                  |
+| `CARBON_HISTORY_MONTHS`                      | `13`                                       | Months shown in the history charts                                       |
 
 The GCP and Azure providers are under development.
 
@@ -359,7 +359,7 @@ container runtime or Node.js.
 ## Project layout
 
 ```
-src/main/java/io/retit/greensoftware/
+src/main/java/io/retit/greencloudchampions/
   ApplicationStartup    team setup, then the startup sync
   team/                 teams and their cloud projects, set up from the teams file
   emissions/            monthly emissions, reporting periods and reductions

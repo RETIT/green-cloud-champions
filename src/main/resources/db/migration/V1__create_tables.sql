@@ -1,5 +1,5 @@
 -- =============================================================================
--- V1: Initial schema for Green Software Champions leaderboard
+-- V1: Initial schema for Green Cloud Champions leaderboard
 -- =============================================================================
 
 -- Hibernate ORM 6 uses sequences for ID generation.

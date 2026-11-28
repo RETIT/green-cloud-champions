@@ -1,4 +1,4 @@
-gsc-world-map {
+gcc-world-map {
   display: block;
   background: var(--retit-surface);
   border-radius: 3px;
@@ -8,7 +8,7 @@ gsc-world-map {
   overflow: hidden;
 }
 
-gsc-world-map svg {
+gcc-world-map svg {
   width: 100%;
   height: auto;
   display: block;

@@ -177,7 +177,7 @@
   cursor: help;
 }
 
-.card gsc-sparkline {
+.card gcc-sparkline {
   flex-shrink: 0;
   --sparkline-color: var(--team-color);
 }
@@ -305,7 +305,7 @@
 }
 
 /* Keeps its size until the chart is loaded */
-gsc-history-chart {
+gcc-history-chart {
   display: block;
   position: relative;
   height: 200px;
@@ -314,7 +314,7 @@ gsc-history-chart {
   color: var(--retit-text-light);
 }
 
-gsc-history-chart a {
+gcc-history-chart a {
   color: inherit;
 }
 

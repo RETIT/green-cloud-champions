@@ -1,6 +1,6 @@
-{@io.retit.greensoftware.web.model.Sparkline it}
+{@io.retit.greencloudchampions.web.model.Sparkline it}
 {! Inside a summary, so only with elements that are allowed there. Without a line, it keeps its size. !}
-<gsc-sparkline{#if it.exists} points="{it.points}"{/if}>
+<gcc-sparkline{#if it.exists} points="{it.points}"{/if}>
   {#if it.exists}
   <span class="plot" role="img" aria-label="{it.label}">
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -14,4 +14,4 @@
     {/for}
   </span>
   {/if}
-</gsc-sparkline>
+</gcc-sparkline>
