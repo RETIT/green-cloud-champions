@@ -84,8 +84,9 @@ public class AdminResource {
     @POST
     @Path("/pages/rebuild")
     @Operation(summary = "Render the dashboard's pages again",
-               description = "Happens by itself whenever the data changes, so this is only needed after "
-                       + "rendering has failed.")
+               description = "Happens by itself whenever the data changes and, after rendering has failed, "
+                       + "at the first request 30 seconds later, doubling with every failure in a row up to "
+                       + "30 minutes. This tries again right away.")
     public Response rebuildPages() {
         if (!pageService.refresh()) {
             return Response.serverError()

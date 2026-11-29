@@ -308,7 +308,7 @@ curl -X POST http://localhost:8080/api/admin/teams/1/achievements \
   -H 'Content-Type: application/json' \
   -d '{"title": "Cleanup Hero", "description": "Deleted 40 idle VMs", "badgeIcon": "🧹"}'
 
-# Render the pages again, only needed after rendering has failed
+# Render the pages again right away after rendering has failed
 curl -X POST http://localhost:8080/api/admin/pages/rebuild
 ```
 
@@ -329,8 +329,9 @@ the role `user`:
 The pages are rendered again after every sync, even one that fails halfway,
 and after granting a custom achievement. Changes show on the next page that is
 opened, but not in tabs that are already open. If rendering fails, the
-previous pages are kept and the error is logged. `POST /api/admin/pages/rebuild`
-then tries again. Numbers and months are always in English.
+previous pages are kept and the error is logged. The first request at least 30
+seconds later then tries again, or `POST /api/admin/pages/rebuild` right away.
+Numbers and months are always in English.
 
 ## Tests
 

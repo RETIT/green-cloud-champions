@@ -2,22 +2,14 @@ package io.retit.greencloudchampions.web;
 
 import io.quarkus.security.ForbiddenException;
 import io.retit.greencloudchampions.emissions.Periods;
-import io.retit.greencloudchampions.web.render.ErrorPage;
-import io.retit.greencloudchampions.web.render.PageRenderer;
-import io.retit.greencloudchampions.web.render.RenderedPage;
-import io.retit.greencloudchampions.web.render.Routes;
-import io.retit.greencloudchampions.web.render.View;
+import io.retit.greencloudchampions.web.render.*;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.EntityTag;
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.Request;
-import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.*;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
@@ -99,6 +91,9 @@ public class PageResource {
         Optional<RenderedPage> rendered;
         try {
             rendered = page.get();
+        } catch (PageService.NotRenderedException e) {
+            LOG.error("Rendering a page failed: there are no pages, as rendering them failed before.");
+            return error(ErrorPage.FAILED);
         } catch (RuntimeException e) {
             LOG.error("Rendering a page failed.", e);
             return error(ErrorPage.FAILED);

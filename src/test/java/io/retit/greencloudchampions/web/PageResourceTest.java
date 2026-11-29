@@ -35,11 +35,11 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Month;
 import java.time.format.TextStyle;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
@@ -47,12 +47,7 @@ import java.util.zip.GZIPInputStream;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /** Tests the pages as a user with a bearer token; {@code SecurityTest} tests the login. */
 @QuarkusTest
@@ -327,6 +322,42 @@ class PageResourceTest {
                 .header("Cache-Control", "no-store")
                 .body(containsString("href=\"/demo\""))
                 .body(not(containsString("Company CO₂e")));
+    }
+
+    @Test
+    void withoutPages_isAnErrorPageLoggedOnOneLine() {
+        QuarkusMock.installMockForType(new PageService() {
+            @Override
+            public Optional<RenderedPage> get(View view, String period) {
+                throw new NotRenderedException();
+            }
+        }, PageService.class);
+        List<LogRecord> records = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger logger = Logger.getLogger(PageResource.class.getName());
+        logger.addHandler(handler);
+        try {
+            request().get("/").then().statusCode(500)
+                    .body(containsString("href=\"/demo\""));
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertEquals(1, records.size());
+        assertNull(records.getFirst().getThrown(), "The cause has been logged when rendering the pages");
     }
 
     // -------------------------------------------------------------------------

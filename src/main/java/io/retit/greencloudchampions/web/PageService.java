@@ -15,21 +15,30 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
 
+import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Keeps the rendered pages in memory. Whenever the data changes, {@link #refresh} renders
  * the pages of the default period again and drops those of the others, which are rendered
- * at their next request.
+ * at their next request. If that fails, a request tries again after {@link #MIN_RETRY_DELAY},
+ * which doubles with every failure in a row up to {@link #MAX_RETRY_DELAY}.
  */
 @ApplicationScoped
 public class PageService {
 
     private static final Logger LOG = Logger.getLogger(PageService.class);
+
+    /** How long after a first failed refresh requests get the previous pages before trying again. */
+    static final Duration MIN_RETRY_DELAY = Duration.ofSeconds(30);
+
+    static final Duration MAX_RETRY_DELAY = Duration.ofMinutes(30);
 
     @Inject
     LeaderboardService leaderboardService;
@@ -40,8 +49,21 @@ public class PageService {
     @Inject
     PageRenderer renderer;
 
+    LongSupplier nanoTime = System::nanoTime;
+
+    private final ReentrantLock refreshLock = new ReentrantLock();
+
     /** Null until the first successful refresh. */
     private volatile PageSet pages;
+
+    /** Whether the last refresh failed, so that the pages may be older than the data. */
+    private volatile boolean stale;
+
+    /** In nanoseconds, only accessed while holding {@link #refreshLock}. */
+    private long retryDelay;
+
+    /** By {@link #nanoTime}. */
+    private volatile long retryAt;
 
     /** Only of one period, null until the first request. */
     private volatile PageSet demoPages;
@@ -58,19 +80,38 @@ public class PageService {
      * <p>Suspends any transaction of the caller, so that only committed data is rendered,
      * and as an event's transaction is still there but can't be used after its commit.
      *
-     * @return whether rendering succeeded; otherwise, the previous pages are kept
+     * @return whether rendering succeeded; otherwise, the previous pages are kept until a
+     * request tries again
      */
     @Transactional(Transactional.TxType.NOT_SUPPORTED)
-    public synchronized boolean refresh() {
+    public boolean refresh() {
+        refreshLock.lock();
         try {
             Dashboard dashboard = leaderboardService.getDashboard(null);
             PageSet refreshed = new PageSet(dashboard.period(), leaderboardService.periodsWithData());
             refreshed.get(refreshed.defaultPeriod(), () -> render(dashboard, refreshed));
             pages = refreshed;
+            if (stale) {
+                stale = false;
+                LOG.info("Rendering the pages succeeded again.");
+            }
             return true;
         } catch (RuntimeException e) {
-            LOG.error("Rendering the pages failed, any previous ones are kept.", e);
+            retryDelay = stale ? Math.min(2 * retryDelay, MAX_RETRY_DELAY.toNanos()) : MIN_RETRY_DELAY.toNanos();
+            long delaySeconds = Duration.ofNanos(retryDelay).toSeconds();
+            // Log stack trace only once, so failing retries don't flood the log
+            if (stale) {
+                LOG.warnf("Rendering the pages failed again, next retry in %d s: %s", delaySeconds, e);
+            } else {
+                LOG.errorf(e, "Rendering the pages failed, any previous ones are kept until a retry succeeds. "
+                        + "Next retry in %d s.", delaySeconds);
+            }
+            retryAt = nanoTime.getAsLong() + retryDelay;
+            // Written last, so that a request that sees it also sees retryAt
+            stale = true;
             return false;
+        } finally {
+            refreshLock.unlock();
         }
     }
 
@@ -90,18 +131,42 @@ public class PageService {
                 () -> render(leaderboardService.getDashboard(shown), current)).get(view));
     }
 
-    /** Renders the pages if that failed at startup, so that the dashboard recovers by itself. */
+    /**
+     * Renders the pages again if the last refresh failed, so that the dashboard recovers by
+     * itself. Only one request tries at a time; the others get the previous pages, or without
+     * any, an error rather than wait.
+     *
+     * @throws NotRenderedException if there are no pages, as rendering them failed
+     */
     private PageSet currentPages() {
+        if (retryDue() && refreshLock.tryLock()) {
+            try {
+                // Re-read state after acquiring lock, as it might have changed
+                if (retryDue()) {
+                    refresh();
+                }
+            } finally {
+                refreshLock.unlock();
+            }
+        }
         PageSet current = pages;
-        return current != null ? current : renderFirstPages();
+        if (current == null) {
+            throw new NotRenderedException();
+        }
+        return current;
     }
 
-    /** Requests wait for each other here, so only one of them renders the pages. */
-    private synchronized PageSet renderFirstPages() {
-        if (pages == null && !refresh()) {
-            throw new IllegalStateException("The pages could not be rendered, see the log");
+    /** There are no pages, as rendering them failed, which has been logged with its cause. */
+    static final class NotRenderedException extends IllegalStateException {
+
+        NotRenderedException() {
+            super("The pages could not be rendered, see the log");
         }
-        return pages;
+    }
+
+    private boolean retryDue() {
+        // Compared by subtraction, as nanoTime may overflow
+        return stale ? nanoTime.getAsLong() - retryAt >= 0 : pages == null;
     }
 
     /** The page with demo data of the previous month, rendered at the first request. */
