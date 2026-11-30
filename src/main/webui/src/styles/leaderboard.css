@@ -43,6 +43,8 @@
     transform 0.2s ease;
   position: relative;
   overflow: hidden;
+  /* Clear of the sticky header when an opened card is scrolled into view */
+  scroll-margin-block: calc(var(--site-header-height) + 0.75em) 0.75em;
 }
 
 .card:hover {

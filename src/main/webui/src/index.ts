@@ -35,6 +35,7 @@ document.addEventListener(
   "toggle",
   ({ target }) => {
     if (target instanceof HTMLDetailsElement && target.open) {
+      target.scrollIntoView({ block: "nearest" });
       void loadChart(target);
     }
   },

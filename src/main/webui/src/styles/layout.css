@@ -6,8 +6,14 @@
   padding: 0;
 }
 
-html {
-  scroll-behavior: smooth;
+:root {
+  --site-header-height: 3.25em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -15,6 +21,8 @@ body {
   background: var(--retit-bg);
   color: var(--retit-text);
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   font-size: 16px;
   font-weight: 300;
   line-height: 1.65;
@@ -40,8 +48,8 @@ body {
 .site-header {
   background: var(--retit-dark);
   color: var(--retit-white);
-  height: 3.25em;
-  line-height: 3.25em;
+  height: var(--site-header-height);
+  line-height: var(--site-header-height);
   position: sticky;
   top: 0;
   z-index: 1000;
@@ -202,6 +210,10 @@ body {
 /* Content */
 
 main {
+  /* Pushes the footer to the bottom of the screen on short pages */
+  flex-grow: 1;
+  /* The auto margins would otherwise shrink it to its content */
+  width: 100%;
   /* 1200px without the padding, like the hero */
   max-width: calc(1200px + 4em);
   margin: 0 auto;
