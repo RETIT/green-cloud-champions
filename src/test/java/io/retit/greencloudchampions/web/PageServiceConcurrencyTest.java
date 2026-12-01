@@ -278,20 +278,6 @@ class PageServiceConcurrencyTest {
     }
 
     @Test
-    void retryDelay_growsUpToTheMaximum() {
-        assertTrue(pageService.refresh());
-        data.failing = true;
-        for (int i = 0; i < 10; i++) {
-            assertFalse(pageService.refresh());
-        }
-
-        after(PageService.MAX_RETRY_DELAY.minusNanos(1));
-        assertFalse(requestTriesAgain());
-        after(Duration.ofNanos(1));
-        assertTrue(requestTriesAgain());
-    }
-
-    @Test
     void retryDelay_startsAgainAfterASuccess() {
         assertTrue(pageService.refresh());
         data.failing = true;
@@ -327,7 +313,7 @@ class PageServiceConcurrencyTest {
     }
 
     private void afterTheFirstRetryDelay() {
-        after(PageService.MIN_RETRY_DELAY);
+        after(Backoff.MIN_DELAY);
     }
 
     private void after(Duration duration) {

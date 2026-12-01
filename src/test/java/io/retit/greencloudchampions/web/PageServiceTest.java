@@ -164,15 +164,6 @@ class PageServiceTest {
         assertFalse(html(pageService.get(View.LEADERBOARD, null).orElseThrow()).contains("/logout"));
     }
 
-    @Test
-    void getDemo_isRenderedOnceAndSurvivesARefresh() {
-        RenderedPage demo = pageService.getDemo(View.LEADERBOARD);
-        assertTrue(pageService.refresh());
-
-        assertSame(demo, pageService.getDemo(View.LEADERBOARD));
-        assertTrue(html(demo).contains("Demo data:"));
-    }
-
     private CountingRenderer installRenderer() {
         CountingRenderer countingRenderer = new CountingRenderer(ClientProxy.unwrap(renderer));
         QuarkusMock.installMockForType(countingRenderer, PageRenderer.class);

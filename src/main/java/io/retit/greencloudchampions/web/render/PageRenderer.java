@@ -13,7 +13,10 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Renders the pages with Qute. They contain no user data, so they are the same for everyone. */
@@ -70,9 +73,25 @@ public class PageRenderer {
         return RenderedPage.of(template(view, layout, dashboard).render());
     }
 
+    public Map<View, RenderedPage> renderViews(Dashboard dashboard, String defaultPeriod, List<String> periods) {
+        return forEachView(view -> render(view, dashboard, defaultPeriod, periods));
+    }
+
+    public Map<View, RenderedPage> renderDemoViews(Dashboard dashboard) {
+        return forEachView(view -> renderDemo(view, dashboard));
+    }
+
     public String renderError(ErrorPage error) {
         Layout layout = new Layout(assets.urls(), List.of(), null, logoutUrl(), false);
         return Templates.error(layout, error).render();
+    }
+
+    private static Map<View, RenderedPage> forEachView(Function<View, RenderedPage> render) {
+        Map<View, RenderedPage> rendered = new EnumMap<>(View.class);
+        for (View view : View.values()) {
+            rendered.put(view, render.apply(view));
+        }
+        return rendered;
     }
 
     private static TemplateInstance template(View view, Layout layout, Dashboard dashboard) {

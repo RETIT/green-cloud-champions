@@ -18,7 +18,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/** The pages of the dashboard, see {@link PageService}. */
+/** The pages of the dashboard, see {@link PageService} and {@link DemoPageService}. */
 @Path("/")
 @Produces(PageResource.HTML)
 @RolesAllowed("user")
@@ -30,6 +30,9 @@ public class PageResource {
 
     @Inject
     PageService pageService;
+
+    @Inject
+    DemoPageService demoPageService;
 
     @Inject
     PageRenderer renderer;
@@ -60,14 +63,14 @@ public class PageResource {
     @Path(Routes.DEMO)
     @Operation(hidden = true)
     public Response demoLeaderboard() {
-        return respond(() -> Optional.of(pageService.getDemo(View.LEADERBOARD)));
+        return respond(() -> Optional.of(demoPageService.get(View.LEADERBOARD)));
     }
 
     @GET
     @Path(Routes.DEMO_MAP)
     @Operation(hidden = true)
     public Response demoMap() {
-        return respond(() -> Optional.of(pageService.getDemo(View.MAP)));
+        return respond(() -> Optional.of(demoPageService.get(View.MAP)));
     }
 
     /** Logged in without the role "user". Only for the pages, not for the API. */
