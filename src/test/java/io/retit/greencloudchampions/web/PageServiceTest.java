@@ -23,9 +23,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
@@ -58,39 +58,38 @@ class PageServiceTest {
     @Test
     void refresh_rendersTheDefaultPeriod() {
         for (View view : View.values()) {
-            RenderedPage page = pageService.get(view, null).orElseThrow();
+            RenderedPage page = page(view, null);
             assertTrue(html(page).contains("Company CO₂e in"));
-            assertSame(page, pageService.get(view, "").orElseThrow());
-            assertSame(page, pageService.get(view, period).orElseThrow(),
+            assertSame(page, page(view, ""));
+            assertSame(page, page(view, period),
                     "The default period should have the same page as without a period");
         }
-        assertNotSame(pageService.get(View.LEADERBOARD, null).orElseThrow(),
-                pageService.get(View.MAP, null).orElseThrow());
+        assertNotSame(page(View.LEADERBOARD, null), page(View.MAP, null));
     }
 
     @Test
     void get_keepsTheOldPagesUntilTheRefresh() {
-        RenderedPage leaderboard = pageService.get(View.LEADERBOARD, null).orElseThrow();
-        RenderedPage olderMap = pageService.get(View.MAP, older).orElseThrow();
+        RenderedPage leaderboard = page(View.LEADERBOARD, null);
+        RenderedPage olderMap = page(View.MAP, older);
         QuarkusTransaction.requiringNew().run(() -> CarbonEntry.update("totalCo2Kg = 300"));
 
-        assertSame(leaderboard, pageService.get(View.LEADERBOARD, null).orElseThrow());
-        assertSame(olderMap, pageService.get(View.MAP, older).orElseThrow());
+        assertSame(leaderboard, page(View.LEADERBOARD, null));
+        assertSame(olderMap, page(View.MAP, older));
 
         assertTrue(pageService.refresh());
 
         assertFalse(html(leaderboard).contains("1.20 t"));
-        assertTrue(html(pageService.get(View.LEADERBOARD, null).orElseThrow()).contains("1.20 t"),
+        assertTrue(html(page(View.LEADERBOARD, null)).contains("1.20 t"),
                 "4 teams with 300 kg each");
-        assertTrue(html(pageService.get(View.MAP, older).orElseThrow()).contains("1.20 t"),
+        assertTrue(html(page(View.MAP, older)).contains("1.20 t"),
                 "The pages of the other periods should be dropped");
     }
 
     @Test
     void refresh_withoutChanges_keepsTheEtag() {
-        RenderedPage before = pageService.get(View.LEADERBOARD, null).orElseThrow();
+        RenderedPage before = page(View.LEADERBOARD, null);
         assertTrue(pageService.refresh());
-        RenderedPage after = pageService.get(View.LEADERBOARD, null).orElseThrow();
+        RenderedPage after = page(View.LEADERBOARD, null);
 
         assertNotSame(before, after);
         assertEquals(before.etag(), after.etag());
@@ -99,25 +98,25 @@ class PageServiceTest {
 
     @Test
     void refresh_thatFails_keepsTheOldPages() {
-        RenderedPage leaderboard = pageService.get(View.LEADERBOARD, null).orElseThrow();
-        RenderedPage olderLeaderboard = pageService.get(View.LEADERBOARD, older).orElseThrow();
+        RenderedPage leaderboard = page(View.LEADERBOARD, null);
+        RenderedPage olderLeaderboard = page(View.LEADERBOARD, older);
         CountingRenderer counting = installRenderer();
         counting.failingView = View.MAP;
 
         assertFalse(pageService.refresh());
 
-        assertSame(leaderboard, pageService.get(View.LEADERBOARD, null).orElseThrow(),
+        assertSame(leaderboard, page(View.LEADERBOARD, null),
                 "No page should be replaced, as the pages of one set belong together");
-        assertSame(olderLeaderboard, pageService.get(View.LEADERBOARD, older).orElseThrow());
+        assertSame(olderLeaderboard, page(View.LEADERBOARD, older));
     }
 
     @Test
     void get_rendersOtherPeriodsOnce() {
         CountingRenderer counting = installRenderer();
 
-        RenderedPage page = pageService.get(View.LEADERBOARD, older).orElseThrow();
-        assertSame(page, pageService.get(View.LEADERBOARD, older).orElseThrow());
-        RenderedPage map = pageService.get(View.MAP, older).orElseThrow();
+        RenderedPage page = page(View.LEADERBOARD, older);
+        assertSame(page, page(View.LEADERBOARD, older));
+        RenderedPage map = page(View.MAP, older);
 
         assertEquals(List.of(older, older), counting.periods, "Both views at the first request");
         assertTrue(html(page).contains("?period=" + older), "The navigation should keep the period");
@@ -128,20 +127,20 @@ class PageServiceTest {
     void get_thatFails_isTriedAgain() {
         CountingRenderer counting = installRenderer();
         counting.failingView = View.MAP;
-        assertThrows(IllegalStateException.class, () -> pageService.get(View.LEADERBOARD, older),
+        assertInstanceOf(PageResult.Unavailable.class, pageService.get(View.LEADERBOARD, older),
                 "The pages of a period belong together");
 
         counting.failingView = null;
-        assertTrue(pageService.get(View.LEADERBOARD, older).isPresent());
+        assertInstanceOf(PageResult.Found.class, pageService.get(View.LEADERBOARD, older));
     }
 
     @Test
     void get_withoutDataForThePeriod_isEmptyAndRendersNothing() {
         CountingRenderer counting = installRenderer();
 
-        assertTrue(pageService.get(View.LEADERBOARD, "1999-01").isEmpty());
-        assertTrue(pageService.get(View.LEADERBOARD, Periods.current()).isEmpty());
-        assertTrue(pageService.get(View.MAP, "nonsense").isEmpty());
+        assertInstanceOf(PageResult.NoData.class, pageService.get(View.LEADERBOARD, "1999-01"));
+        assertInstanceOf(PageResult.NoData.class, pageService.get(View.LEADERBOARD, Periods.current()));
+        assertInstanceOf(PageResult.NoData.class, pageService.get(View.MAP, "nonsense"));
 
         assertTrue(counting.periods.isEmpty());
     }
@@ -151,17 +150,20 @@ class PageServiceTest {
         QuarkusTransaction.requiringNew().run(() -> CarbonEntry.deleteAll());
         assertTrue(pageService.refresh());
 
-        String html = html(pageService.get(View.LEADERBOARD, null).orElseThrow());
+        String html = html(page(View.LEADERBOARD, null));
         assertTrue(html.contains("No leaderboard data available"));
         assertTrue(html.contains("href=\"/demo\""));
-        assertSame(pageService.get(View.LEADERBOARD, null).orElseThrow(),
-                pageService.get(View.LEADERBOARD, Periods.previous()).orElseThrow());
-        assertTrue(pageService.get(View.LEADERBOARD, older).isEmpty());
+        assertSame(page(View.LEADERBOARD, null), page(View.LEADERBOARD, Periods.previous()));
+        assertInstanceOf(PageResult.NoData.class, pageService.get(View.LEADERBOARD, older));
     }
 
     @Test
     void withoutOidc_hasNoLogoutLink() {
-        assertFalse(html(pageService.get(View.LEADERBOARD, null).orElseThrow()).contains("/logout"));
+        assertFalse(html(page(View.LEADERBOARD, null)).contains("/logout"));
+    }
+
+    private RenderedPage page(View view, String period) {
+        return assertInstanceOf(PageResult.Found.class, pageService.get(view, period)).page();
     }
 
     private CountingRenderer installRenderer() {

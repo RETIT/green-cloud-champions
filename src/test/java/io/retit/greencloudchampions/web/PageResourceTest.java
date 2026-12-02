@@ -21,7 +21,6 @@ import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardService;
 import io.retit.greencloudchampions.team.Team;
-import io.retit.greencloudchampions.web.render.RenderedPage;
 import io.retit.greencloudchampions.web.render.View;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
@@ -36,10 +35,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.*;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
@@ -309,11 +304,11 @@ class PageResourceTest {
     }
 
     @Test
-    void failedRendering_isAnErrorPageWithALinkToTheDemo() {
+    void unavailablePage_isAnErrorPageWithALinkToTheDemo() {
         QuarkusMock.installMockForType(new PageService() {
             @Override
-            public Optional<RenderedPage> get(View view, String period) {
-                throw new IllegalStateException("The pages have not been rendered yet");
+            public PageResult get(View view, String period) {
+                return new PageResult.Unavailable();
             }
         }, PageService.class);
 
@@ -322,42 +317,6 @@ class PageResourceTest {
                 .header("Cache-Control", "no-store")
                 .body(containsString("href=\"/demo\""))
                 .body(not(containsString("Company CO₂e")));
-    }
-
-    @Test
-    void withoutPages_isAnErrorPageLoggedOnOneLine() {
-        QuarkusMock.installMockForType(new PageService() {
-            @Override
-            public Optional<RenderedPage> get(View view, String period) {
-                throw new NotRenderedException();
-            }
-        }, PageService.class);
-        List<LogRecord> records = new CopyOnWriteArrayList<>();
-        Handler handler = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        Logger logger = Logger.getLogger(PageResource.class.getName());
-        logger.addHandler(handler);
-        try {
-            request().get("/").then().statusCode(500)
-                    .body(containsString("href=\"/demo\""));
-        } finally {
-            logger.removeHandler(handler);
-        }
-
-        assertEquals(1, records.size());
-        assertNull(records.getFirst().getThrown(), "The cause has been logged when rendering the pages");
     }
 
     // -------------------------------------------------------------------------

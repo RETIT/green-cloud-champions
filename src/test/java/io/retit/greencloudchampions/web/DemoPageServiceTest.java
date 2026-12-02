@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,9 +20,13 @@ class DemoPageServiceTest {
 
     @Test
     void get_isRenderedOnce() {
-        RenderedPage demo = demoPageService.get(View.LEADERBOARD);
+        RenderedPage demo = page(View.LEADERBOARD);
 
-        assertSame(demo, demoPageService.get(View.LEADERBOARD));
+        assertSame(demo, page(View.LEADERBOARD));
         assertTrue(new String(demo.html(), StandardCharsets.UTF_8).contains("Demo data:"));
+    }
+
+    private RenderedPage page(View view) {
+        return assertInstanceOf(PageResult.Found.class, demoPageService.get(view)).page();
     }
 }

@@ -38,6 +38,7 @@ import java.util.Set;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -136,12 +137,12 @@ class PageRefreshTest {
 
     @Test
     void change_thatIsRolledBack_rendersNothing() {
-        RenderedPage before = pageService.get(View.LEADERBOARD, null).orElseThrow();
+        RenderedPage before = page(View.LEADERBOARD);
         QuarkusTransaction.begin();
         CarbonEntry.update("totalCo2Kg = 600");
         dataChanged.fire(new DashboardDataChanged());
         QuarkusTransaction.rollback();
-        assertSame(before, pageService.get(View.LEADERBOARD, null).orElseThrow());
+        assertSame(before, page(View.LEADERBOARD));
     }
 
     @Test
@@ -238,6 +239,10 @@ class PageRefreshTest {
     }
 
     private String html(View view) {
-        return new String(pageService.get(view, null).orElseThrow().html(), StandardCharsets.UTF_8);
+        return new String(page(view).html(), StandardCharsets.UTF_8);
+    }
+
+    private RenderedPage page(View view) {
+        return assertInstanceOf(PageResult.Found.class, pageService.get(view, null)).page();
     }
 }

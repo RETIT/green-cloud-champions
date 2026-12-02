@@ -11,12 +11,9 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.*;
 import org.eclipse.microprofile.openapi.annotations.Operation;
-import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 import java.time.format.DateTimeParseException;
-import java.util.Optional;
-import java.util.function.Supplier;
 
 /** The pages of the dashboard, see {@link PageService} and {@link DemoPageService}. */
 @Path("/")
@@ -25,8 +22,6 @@ import java.util.function.Supplier;
 public class PageResource {
 
     static final String HTML = "text/html;charset=UTF-8";
-
-    private static final Logger LOG = Logger.getLogger(PageResource.class);
 
     @Inject
     PageService pageService;
@@ -63,14 +58,14 @@ public class PageResource {
     @Path(Routes.DEMO)
     @Operation(hidden = true)
     public Response demoLeaderboard() {
-        return respond(() -> Optional.of(demoPageService.get(View.LEADERBOARD)));
+        return respond(demoPageService.get(View.LEADERBOARD));
     }
 
     @GET
     @Path(Routes.DEMO_MAP)
     @Operation(hidden = true)
     public Response demoMap() {
-        return respond(() -> Optional.of(demoPageService.get(View.MAP)));
+        return respond(demoPageService.get(View.MAP));
     }
 
     /** Logged in without the role "user". Only for the pages, not for the API. */
@@ -87,21 +82,15 @@ public class PageResource {
                 return error(ErrorPage.MALFORMED_PERIOD);
             }
         }
-        return respond(() -> pageService.get(view, period));
+        return respond(pageService.get(view, period));
     }
 
-    private Response respond(Supplier<Optional<RenderedPage>> page) {
-        Optional<RenderedPage> rendered;
-        try {
-            rendered = page.get();
-        } catch (PageService.NotRenderedException e) {
-            LOG.error("Rendering a page failed: there are no pages, as rendering them failed before.");
-            return error(ErrorPage.FAILED);
-        } catch (RuntimeException e) {
-            LOG.error("Rendering a page failed.", e);
-            return error(ErrorPage.FAILED);
-        }
-        return rendered.map(this::ok).orElseGet(() -> error(ErrorPage.NO_DATA));
+    private Response respond(PageResult result) {
+        return switch (result) {
+            case PageResult.Found(RenderedPage page) -> ok(page);
+            case PageResult.NoData() -> error(ErrorPage.NO_DATA);
+            case PageResult.Unavailable() -> error(ErrorPage.FAILED);
+        };
     }
 
     private Response ok(RenderedPage page) {

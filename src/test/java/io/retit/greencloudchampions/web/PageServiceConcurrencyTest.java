@@ -18,8 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -28,12 +28,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -161,12 +164,12 @@ class PageServiceConcurrencyTest {
     @Test
     void whileRenderingFails_requestsTryAgainOncePerRetryDelay() {
         data.failing = true;
-        assertThrows(IllegalStateException.class, () -> page(View.LEADERBOARD, null));
-        assertThrows(IllegalStateException.class, () -> page(View.LEADERBOARD, null));
+        assertUnavailable(View.LEADERBOARD, null);
+        assertUnavailable(View.LEADERBOARD, null);
         assertEquals(1, data.reads.get(), "Within the retry delay, requests should not try again");
 
         afterTheFirstRetryDelay();
-        assertThrows(IllegalStateException.class, () -> page(View.LEADERBOARD, null));
+        assertUnavailable(View.LEADERBOARD, null);
         assertEquals(2, data.reads.get());
     }
 
@@ -175,12 +178,12 @@ class PageServiceConcurrencyTest {
         failRefresh();
         afterTheFirstRetryDelay();
 
-        List<FutureTask<RenderedPage>> requests = requestsDuringTheFirstRead(() -> page(View.LEADERBOARD, null));
+        List<FutureTask<PageResult>> requests =
+                requestsDuringTheFirstRead(() -> pageService.get(View.LEADERBOARD, null));
 
-        assertEquals("1", requests.getFirst().get().etag().getValue());
-        for (FutureTask<RenderedPage> request : requests.subList(1, requests.size())) {
-            ExecutionException e = assertThrows(ExecutionException.class, request::get);
-            assertInstanceOf(PageService.NotRenderedException.class, e.getCause());
+        assertEquals("1", assertInstanceOf(PageResult.Found.class, requests.getFirst().get()).page().etag().getValue());
+        for (FutureTask<PageResult> request : requests.subList(1, requests.size())) {
+            assertInstanceOf(PageResult.Unavailable.class, request.get());
         }
         assertEquals(2, data.reads.get(), "The others should not try again");
     }
@@ -188,11 +191,42 @@ class PageServiceConcurrencyTest {
     @Test
     void concurrentFirstRequests_tryOnceIfItFails() throws Exception {
         data.failing = true;
-        for (FutureTask<RenderedPage> request : requestsDuringTheFirstRead(() -> page(View.LEADERBOARD, null))) {
-            ExecutionException e = assertThrows(ExecutionException.class, request::get);
-            assertInstanceOf(IllegalStateException.class, e.getCause());
+        List<FutureTask<PageResult>> requests =
+                requestsDuringTheFirstRead(() -> pageService.get(View.LEADERBOARD, null));
+        for (FutureTask<PageResult> request : requests) {
+            assertInstanceOf(PageResult.Unavailable.class, request.get());
         }
         assertEquals(1, data.reads.get(), "The others should not try again");
+    }
+
+    @Test
+    void requestWithoutPages_logsOneLineWithoutTheCause() {
+        failRefresh();
+        List<LogRecord> records = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger logger = Logger.getLogger(PageService.class.getName());
+        logger.addHandler(handler);
+        try {
+            assertUnavailable(View.LEADERBOARD, null);
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertEquals(1, records.size());
+        assertNull(records.getFirst().getThrown(), "The refresh has logged the cause");
     }
 
     // -------------------------------------------------------------------------
@@ -235,11 +269,12 @@ class PageServiceConcurrencyTest {
         assertTrue(pageService.refresh());
         data.periods = List.of(NEWER, PERIOD, OLDER);
         failRefresh();
-        assertTrue(pageService.get(View.LEADERBOARD, NEWER).isEmpty(), "The previous pages don't have it");
+        assertInstanceOf(PageResult.NoData.class, pageService.get(View.LEADERBOARD, NEWER),
+                "The previous pages don't have it");
 
         afterTheFirstRetryDelay();
 
-        assertTrue(pageService.get(View.LEADERBOARD, NEWER).isPresent());
+        assertInstanceOf(PageResult.Found.class, pageService.get(View.LEADERBOARD, NEWER));
     }
 
     @Test
@@ -298,7 +333,11 @@ class PageServiceConcurrencyTest {
     // -------------------------------------------------------------------------
 
     private RenderedPage page(View view, String period) {
-        return pageService.get(view, period).orElseThrow();
+        return assertInstanceOf(PageResult.Found.class, pageService.get(view, period)).page();
+    }
+
+    private void assertUnavailable(View view, String period) {
+        assertInstanceOf(PageResult.Unavailable.class, pageService.get(view, period));
     }
 
     /** The version of the data a page shows. */
@@ -320,7 +359,7 @@ class PageServiceConcurrencyTest {
         nanoTime.addAndGet(duration.toNanos());
     }
 
-    /** With previous pages, so that a failed retry doesn't throw. */
+    /** With previous pages, so that there is a page even if the retry fails. */
     private boolean requestTriesAgain() {
         int reads = data.reads.get();
         versionOf(View.LEADERBOARD, null);
@@ -332,13 +371,12 @@ class PageServiceConcurrencyTest {
      *
      * @return the requests, all done
      */
-    private List<FutureTask<RenderedPage>> requestsDuringTheFirstRead(Callable<RenderedPage> request)
-            throws Exception {
+    private <T> List<FutureTask<T>> requestsDuringTheFirstRead(Callable<T> request) throws Exception {
         Pause read = data.pauseNextRead();
-        List<FutureTask<RenderedPage>> requests = new ArrayList<>();
+        List<FutureTask<T>> requests = new ArrayList<>();
         List<Thread> threads = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            FutureTask<RenderedPage> task = new FutureTask<>(request);
+            FutureTask<T> task = new FutureTask<>(request);
             requests.add(task);
             threads.add(Thread.ofPlatform().start(task));
             if (i == 0) {

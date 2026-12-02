@@ -14,7 +14,6 @@ import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 
@@ -111,20 +110,27 @@ public class PageService {
         }
     }
 
-    /**
-     * @param period YYYY-MM, or blank for the default period
-     * @return empty if there is no data for {@code period}
-     * @throws RuntimeException if the page could not be rendered
-     */
-    public Optional<RenderedPage> get(View view, String period) {
+    /** @param period YYYY-MM, or blank for the default period */
+    public PageResult get(View view, String period) {
         // Read once, so that a page rendered during a refresh is dropped with the old set
         PageSet current = currentPages();
+        if (current == null) {
+            // Without the cause, as the refresh has logged it
+            LOG.error("Rendering a page failed: there are no pages, as rendering them failed before.");
+            return new PageResult.Unavailable();
+        }
         String shown = period == null || period.isBlank() ? current.defaultPeriod() : period;
         if (!current.periods().contains(shown)) {
-            return Optional.empty();
+            return new PageResult.NoData();
         }
-        return Optional.of(current.get(shown,
-                () -> render(leaderboardService.getDashboard(shown), current)).get(view));
+        try {
+            Map<View, RenderedPage> pages = current.get(shown,
+                    () -> render(leaderboardService.getDashboard(shown), current));
+            return new PageResult.Found(pages.get(view));
+        } catch (RuntimeException e) {
+            LOG.errorf(e, "Rendering the pages of %s failed.", shown);
+            return new PageResult.Unavailable();
+        }
     }
 
     /**
@@ -132,7 +138,7 @@ public class PageService {
      * itself. Only one request tries at a time; the others get the previous pages, or without
      * any, an error rather than wait.
      *
-     * @throws NotRenderedException if there are no pages, as rendering them failed
+     * @return null if there are no pages, as rendering them failed
      */
     private PageSet currentPages() {
         if (state.retryDue(nanoTime.getAsLong()) && refreshLock.tryLock()) {
@@ -145,19 +151,7 @@ public class PageService {
                 refreshLock.unlock();
             }
         }
-        PageSet current = state.pages();
-        if (current == null) {
-            throw new NotRenderedException();
-        }
-        return current;
-    }
-
-    /** There are no pages, as rendering them failed, which has been logged with its cause. */
-    static final class NotRenderedException extends IllegalStateException {
-
-        NotRenderedException() {
-            super("The pages could not be rendered, see the log");
-        }
+        return state.pages();
     }
 
     private Map<View, RenderedPage> render(Dashboard dashboard, PageSet pageSet) {
