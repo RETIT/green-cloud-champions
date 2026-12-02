@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.retit</groupId>
-    <artifactId>green-software-champions</artifactId>
+    <artifactId>green-cloud-champions</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <name>Green Software Champions</name>
+    <name>Green Cloud Champions</name>
     <description>Gamified carbon footprint leaderboard for cloud teams</description>
 
     <properties>
@@ -56,7 +56,13 @@
             <artifactId>quarkus-rest-client-jackson</artifactId>
         </dependency>
 
-        <!-- Quinoa (Frontend build/serve) -->
+        <!-- Templates of the dashboard's pages -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-qute</artifactId>
+        </dependency>
+
+        <!-- Quinoa (builds and serves the scripts and styles of the pages) -->
         <dependency>
             <groupId>io.quarkiverse.quinoa</groupId>
             <artifactId>quarkus-quinoa</artifactId>

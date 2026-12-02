@@ -1,5 +1,5 @@
 # =============================================================================
-# Green Software Champions – Application Configuration
+# Green Cloud Champions – Application Configuration
 #
 # ${NAME:default} reads the environment variable (or property) NAME, falling
 # back to default; ${NAME} without a default is required.
@@ -10,7 +10,7 @@
 
 quarkus:
   application:
-    name: green-software-champions
+    name: green-cloud-champions
 
   # Teams and their cloud projects (TeamsConfig). %prod replaces the file
   # rather than adding one, as the lists of several files are merged entry by
@@ -23,7 +23,7 @@ quarkus:
   # so the file system permissions protect it.
   datasource:
     db-kind: h2
-    username: gsc
+    username: gcc
 
   hibernate-orm:
     # Flyway owns the schema
@@ -41,7 +41,7 @@ quarkus:
     # Browsers log in with the authorization code flow, keeping the tokens in
     # an encrypted session cookie; scripts send a bearer token
     application-type: hybrid
-    client-id: ${OIDC_CLIENT_ID:green-champions}
+    client-id: ${OIDC_CLIENT_ID:green-cloud-champions}
     roles:
       # Keycloak puts its realm roles only in the access token. Providers whose
       # access token isn't meant for this application, e.g. Entra ID, need
@@ -51,10 +51,6 @@ quarkus:
       # (Entra ID)
       role-claim-path: groups,realm_access/roles,roles
     authentication:
-      # fetch() cannot follow a redirect to the identity provider, so the
-      # frontend's requests (X-Requested-With: JavaScript) get 499 instead once
-      # the session has expired, and the frontend reloads the page
-      java-script-auto-redirect: false
       # How long the session outlives the ID token: Keycloak's default SSO
       # Session Idle, during which its refresh token is valid
       session-age-extension: 30M
@@ -71,7 +67,8 @@ quarkus:
       path: /logout
       post-logout-path: /
 
-  # Builds and serves the frontend; in dev mode, proxies to the Vite dev server
+  # Builds and serves the scripts and styles of the pages; in dev mode, proxies
+  # them to the Vite dev server
   quinoa:
     build-dir: dist
     ui-dir: src/main/webui
@@ -79,19 +76,29 @@ quarkus:
       port: 5173
     ignored-path-prefixes: /api
 
-  # No CORS: the frontend is served from this origin, or from the Vite dev
-  # server, which proxies /api here
+  # No CORS: the pages and their scripts and styles are served from this origin
   http:
     port: 8080
+    # Compresses the scripts, styles and the API's responses. The pages are
+    # already compressed when they are rendered, with gzip; with another encoding,
+    # Quarkus would compress them again, with the ETag of the plain page.
+    # text/html must stay in compress-media-types (as by default), as Quarkus
+    # removes the Content-Encoding of the compressed pages otherwise.
+    enable-compression: true
+    compressors: gzip
+    # Doesn't serve Vite's manifest (.vite/manifest.json), which Assets reads from
+    # the classpath
+    static-resources:
+      include-hidden: false
     # Checked before the REST endpoints check the roles. The most specific
     # path wins.
     auth:
       permission:
-        # The frontend as well, so that opening the dashboard leads to the login
+        # The pages as well, so that opening the dashboard leads to the login
         authenticated:
           paths: /*
           policy: authenticated
-        # Bearer tokens only, not the frontend's session cookie, against CSRF
+        # Bearer tokens only, not the dashboard's session cookie, against CSRF
         admin-api:
           paths: /api/admin/*
           policy: authenticated
@@ -115,8 +122,7 @@ quarkus:
     level: INFO
 
 # =============================================================================
-# Cloud providers (CloudProvidersConfig), all disabled by default. Without an
-# enabled provider, nothing is synced; in dev mode, sample data is seeded.
+# Cloud providers (CloudProvidersConfig)
 # =============================================================================
 cloud:
   aws:
@@ -157,19 +163,19 @@ carbon:
 # =============================================================================
 "%prod":
   quarkus:
-    # Teams file, e.g. /etc/green-champions/teams.yaml, structured like
+    # Teams file, e.g. /etc/green-cloud-champions/teams.yaml, structured like
     # sample-teams.yaml. The application refuses to start without it.
     config:
       locations: ${TEAMS_FILE}
 
     # H2 database file without the extension .mv.db, absolute or starting with
-    # ./ or ~/, e.g. /var/lib/green-champions/greensoft. Created at the first
+    # ./ or ~/, e.g. /var/lib/green-cloud-champions/database. Created at the first
     # start.
     datasource:
       jdbc:
         url: jdbc:h2:file:${DB_FILE}
 
-    # Issuer URL, e.g. https://keycloak.example.com/realms/green-software
+    # Issuer URL, e.g. https://keycloak.example.com/realms/green-cloud-champions
     oidc:
       auth-server-url: ${OIDC_ISSUER_URL}
       credentials:
@@ -191,7 +197,7 @@ carbon:
   quarkus:
     datasource:
       jdbc:
-        url: jdbc:h2:mem:greensoft;DB_CLOSE_DELAY=-1
+        url: jdbc:h2:mem:green-cloud-champions;DB_CLOSE_DELAY=-1
 
     rest-client:
       azure-carbon-api:
@@ -214,16 +220,16 @@ carbon:
     # Delete ./data to start with an empty database
     datasource:
       jdbc:
-        url: jdbc:h2:file:${DB_FILE:./data/greensoft}
+        url: jdbc:h2:file:${DB_FILE:./data/green-cloud-champions}
 
     oidc:
       enabled: true
-      client-id: green-champions
+      client-id: green-cloud-champions
 
     keycloak:
       devservices:
         enabled: true
-        realm-name: green-software
+        realm-name: green-cloud-champions
         # username → password
         users:
           developer: developer
@@ -244,7 +250,7 @@ carbon:
 
     log:
       category:
-        "io.retit.greensoftware":
+        "io.retit.greencloudchampions":
           level: DEBUG
 
     security:

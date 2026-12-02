@@ -1,5 +1,5 @@
 {
-  "name": "green-software-champions-ui",
+  "name": "green-cloud-champions-ui",
   "version": "1.0.0",
   "description": "Gamified carbon footprint leaderboard for cloud teams",
   "type": "module",
@@ -10,7 +10,6 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@lit/task": "^1.0.3",
     "chart.js": "^4.5.1",
     "lit": "^3.3.3"
   },
