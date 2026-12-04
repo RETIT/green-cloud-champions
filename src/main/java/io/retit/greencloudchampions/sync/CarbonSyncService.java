@@ -3,6 +3,7 @@ package io.retit.greencloudchampions.sync;
 import io.retit.greencloudchampions.achievement.AchievementEvaluation;
 import io.retit.greencloudchampions.achievement.AchievementService;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.Emissions;
 import io.retit.greencloudchampions.emissions.PeriodRange;
 import io.retit.greencloudchampions.emissions.Periods;
@@ -22,6 +23,8 @@ import jakarta.transaction.Transactional;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +82,7 @@ public class CarbonSyncService {
         LOG.infof("Starting carbon data sync for periods %s", range);
         try {
             for (TeamProjects team : findTeamProjects()) {
-                Map<String, Emissions> emissionsByPeriod = fetchTeamData(team, range);
+                Map<String, Map<CloudProvider, ProviderEmissions>> emissionsByPeriod = fetchTeamData(team, range);
                 if (!emissionsByPeriod.isEmpty()) {
                     storeTeamData(team.teamId(), emissionsByPeriod);
                 }
@@ -109,48 +112,80 @@ public class CarbonSyncService {
                 .toList();
     }
 
+    /** A provider's emissions of a team in one period, summed over the team's projects there. */
+    record ProviderEmissions(double co2Kg, Map<String, Double> co2KgByRegion) {
+
+        static ProviderEmissions sum(List<CarbonProvider.CarbonData> projects) {
+            Map<String, Double> co2KgByRegion = new HashMap<>();
+            projects.forEach(project -> project.co2KgByRegion()
+                    .forEach((region, co2Kg) -> co2KgByRegion.merge(region, co2Kg, Double::sum)));
+            return new ProviderEmissions(
+                    projects.stream().mapToDouble(CarbonProvider.CarbonData::co2Kg).sum(), co2KgByRegion);
+        }
+    }
+
     /**
      * A period is left out unless every provider's data for it could be fetched, so that
      * its stored entry is kept rather than overwritten with incomplete data.
      *
-     * @return the emissions by period, oldest first
+     * @return the emissions by period, oldest first, of each provider the team has data from
      */
-    private Map<String, Emissions> fetchTeamData(TeamProjects team, PeriodRange range) {
-        Map<String, Double> awsCo2Kg;
-        Map<String, Double> azureCo2Kg;
-        Map<String, Double> gcpCo2Kg;
+    private Map<String, Map<CloudProvider, ProviderEmissions>> fetchTeamData(TeamProjects team,
+                                                                             PeriodRange range) {
+        Map<CloudProvider, Map<String, ProviderEmissions>> byProvider = new EnumMap<>(CloudProvider.class);
         try {
-            awsCo2Kg = fetchProviderData(awsProvider, team.projectsOf(CloudProvider.AWS), range);
-            azureCo2Kg = fetchProviderData(azureProvider, team.projectsOf(CloudProvider.AZURE), range);
-            gcpCo2Kg = fetchProviderData(gcpProvider, team.projectsOf(CloudProvider.GCP), range);
+            for (CloudProvider provider : CloudProvider.values()) {
+                Map<String, ProviderEmissions> byPeriod =
+                        fetchProviderData(carbonProvider(provider), team.projectsOf(provider), range);
+                if (byPeriod != null) {
+                    byProvider.put(provider, byPeriod);
+                }
+            }
         } catch (CarbonDataUnavailableException e) {
             LOG.warnf("Skipping team '%s' for periods %s, keeping its existing data: %s",
                     team.teamName(), range, e.getMessage());
             return Map.of();
         }
 
-        Map<String, Emissions> emissionsByPeriod = new LinkedHashMap<>();
+        Map<String, Map<CloudProvider, ProviderEmissions>> emissionsByPeriod = new LinkedHashMap<>();
         for (String period : range.periods()) {
-            if (isMissing(awsCo2Kg, period) || isMissing(azureCo2Kg, period) || isMissing(gcpCo2Kg, period)) {
+            if (byProvider.values().stream().anyMatch(byPeriod -> !byPeriod.containsKey(period))) {
                 LOG.warnf("Skipping team '%s' for period %s, keeping its existing data: "
                         + "not every provider's data could be fetched", team.teamName(), period);
                 continue;
             }
-            emissionsByPeriod.put(period, Emissions.ofProviders(
-                    co2KgIn(awsCo2Kg, period), co2KgIn(azureCo2Kg, period), co2KgIn(gcpCo2Kg, period)));
+            Map<CloudProvider, ProviderEmissions> inPeriod = new EnumMap<>(CloudProvider.class);
+            byProvider.forEach((provider, byPeriod) -> inPeriod.put(provider, byPeriod.get(period)));
+            emissionsByPeriod.put(period, inPeriod);
         }
         return emissionsByPeriod;
     }
 
-    /** One transaction per team, so that the teams already stored are kept if a later one fails. */
+    private CarbonProvider carbonProvider(CloudProvider provider) {
+        return switch (provider) {
+            case AWS -> awsProvider;
+            case AZURE -> azureProvider;
+            case GCP -> gcpProvider;
+        };
+    }
+
+    /**
+     * One transaction per team, so that the teams already stored are kept if a later one
+     * fails, and a period's regions always match its entry.
+     */
     @Transactional
-    void storeTeamData(Long teamId, Map<String, Emissions> emissionsByPeriod) {
+    void storeTeamData(Long teamId, Map<String, Map<CloudProvider, ProviderEmissions>> emissionsByPeriod) {
         Team team = Team.findById(teamId);
         if (team == null) {
             // Deleted since the sync started
             return;
         }
-        emissionsByPeriod.forEach((period, emissions) -> storeCarbonEntry(team, period, emissions));
+        emissionsByPeriod.forEach((period, byProvider) -> {
+            CarbonEntry entry = storeCarbonEntry(team, period, Emissions.ofProviders(
+                    co2KgOf(byProvider, CloudProvider.AWS), co2KgOf(byProvider, CloudProvider.AZURE),
+                    co2KgOf(byProvider, CloudProvider.GCP)));
+            storeRegionEntries(entry, byProvider);
+        });
     }
 
     public boolean anyProviderEnabled() {
@@ -179,7 +214,7 @@ public class CarbonSyncService {
                 .forEach(p -> LOG.infof("Data for period %s is incomplete, skipping achievement evaluation.", p));
     }
 
-    private void storeCarbonEntry(Team team, String period, Emissions emissions) {
+    private CarbonEntry storeCarbonEntry(Team team, String period, Emissions emissions) {
         CarbonEntry entry = CarbonEntry.findByTeamAndPeriod(team, period)
                 .orElse(new CarbonEntry());
         entry.team = team;
@@ -191,6 +226,21 @@ public class CarbonSyncService {
         LOG.infof("Synced team '%s' for period %s: %.2f kg CO2e (AWS=%.2f, Azure=%.2f, GCP=%.2f)",
                 team.name, period, emissions.totalCo2Kg(),
                 emissions.awsCo2Kg(), emissions.azureCo2Kg(), emissions.gcpCo2Kg());
+        return entry;
+    }
+
+    /** Replaces those stored before, so that regions without emissions any more are removed. */
+    private void storeRegionEntries(CarbonEntry entry, Map<CloudProvider, ProviderEmissions> byProvider) {
+        // A bulk delete, run right away, so that the inserts below don't collide with old rows
+        CarbonRegionEntry.deleteByEntry(entry);
+        byProvider.forEach((provider, emissions) -> emissions.co2KgByRegion().forEach((region, co2Kg) -> {
+            CarbonRegionEntry regionEntry = new CarbonRegionEntry();
+            regionEntry.entry = entry;
+            regionEntry.provider = provider;
+            regionEntry.region = region;
+            regionEntry.co2Kg = co2Kg;
+            regionEntry.persist();
+        }));
     }
 
     /**
@@ -199,26 +249,20 @@ public class CarbonSyncService {
      *
      * @throws CarbonDataUnavailableException if nothing could be fetched
      */
-    private Map<String, Double> fetchProviderData(CarbonProvider provider, List<CloudProject> projects,
-                                                  PeriodRange range) {
+    private Map<String, ProviderEmissions> fetchProviderData(CarbonProvider provider, List<CloudProject> projects,
+                                                             PeriodRange range) {
         if (!provider.isEnabled() || projects.isEmpty()) {
             return null;
         }
         return provider.fetchCarbonData(projects, range)
                 .entrySet()
                 .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue()
-                        .stream()
-                        .mapToDouble(CarbonProvider.CarbonData::co2Kg)
-                        .sum()));
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> ProviderEmissions.sum(e.getValue())));
     }
 
-    /** Whether {@code period} is missing although the team has data from the provider. */
-    private static boolean isMissing(Map<String, Double> co2KgByPeriod, String period) {
-        return co2KgByPeriod != null && !co2KgByPeriod.containsKey(period);
-    }
-
-    private static Double co2KgIn(Map<String, Double> co2KgByPeriod, String period) {
-        return co2KgByPeriod == null ? null : co2KgByPeriod.get(period);
+    /** Null without data from the provider. */
+    private static Double co2KgOf(Map<CloudProvider, ProviderEmissions> byProvider, CloudProvider provider) {
+        ProviderEmissions emissions = byProvider.get(provider);
+        return emissions == null ? null : emissions.co2Kg();
     }
 }

@@ -4,6 +4,7 @@ import io.retit.greencloudchampions.achievement.Achievement;
 import io.retit.greencloudchampions.achievement.AchievementEvaluation;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.PeriodRange;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.sync.provider.AwsCarbonProvider;
@@ -21,6 +22,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,6 +53,7 @@ class CarbonSyncServiceTest {
         Achievement.deleteAll();
         AchievementEvaluation.deleteAll();
         CarbonEntry.deleteAll();
+        CarbonRegionEntry.deleteAll();
 
         aws = new FakeAwsProvider();
         QuarkusMock.installMockForType(aws, AwsCarbonProvider.class);
@@ -219,7 +223,7 @@ class CarbonSyncServiceTest {
     @Test
     void syncForPeriod_keepsExistingDataWhenFetchFails() {
         QuarkusTransaction.requiringNew().run(() ->
-                createEntry(Team.findByName(TEAM_ALPHA), period, 999.0));
+                createRegionEntry(createEntry(Team.findByName(TEAM_ALPHA), period, 999.0), "eu-central-1", 999.0));
         aws.failingPeriods.add(period);
 
         carbonSyncService.syncForPeriod(period);
@@ -230,6 +234,37 @@ class CarbonSyncServiceTest {
             assertTrue(CarbonEntry.findByTeamAndPeriod(Team.findByName(TEAM_GAMMA), period).isPresent(),
                     "Teams without AWS projects should still be synced");
         });
+        assertEquals(Map.of("AWS eu-central-1", 999.0), regionsOf(TEAM_ALPHA, period),
+                "A failed fetch should not overwrite the stored regions");
+    }
+
+    @Test
+    void syncForPeriod_storesTheRegions() {
+        aws.co2KgByPeriod.put(period, 100.0);
+        aws.co2KgByRegionByPeriod.put(period, Map.of("eu-central-1", 60.0, "global", 30.0));
+
+        carbonSyncService.syncForPeriod(period);
+
+        assertEquals(Map.of("AWS eu-central-1", 60.0, "AWS global", 30.0), regionsOf(TEAM_ALPHA, period));
+        assertEquals(Map.of(), regionsOf(TEAM_GAMMA, period), "A team without AWS projects should have no regions");
+    }
+
+    @Test
+    void syncForPeriod_replacesTheRegionsOfThePeriod() {
+        String older = Periods.previous(period);
+        QuarkusTransaction.requiringNew().run(() ->
+                createRegionEntry(createEntry(Team.findByName(TEAM_ALPHA), older, 50.0), "us-east-1", 50.0));
+        aws.co2KgByPeriod.put(period, 100.0);
+        aws.co2KgByRegionByPeriod.put(period, Map.of("eu-central-1", 60.0, "us-east-1", 40.0));
+        carbonSyncService.syncForPeriod(period);
+
+        aws.co2KgByRegionByPeriod.put(period, Map.of("eu-central-1", 100.0));
+        carbonSyncService.syncForPeriod(period);
+
+        assertEquals(Map.of("AWS eu-central-1", 100.0), regionsOf(TEAM_ALPHA, period),
+                "The regions of the latest sync should replace those stored before");
+        assertEquals(Map.of("AWS us-east-1", 50.0), regionsOf(TEAM_ALPHA, older),
+                "The regions of other periods should be kept");
     }
 
     @Test
@@ -279,12 +314,30 @@ class CarbonSyncServiceTest {
                 createEntry(Team.findByName(TEAM_ALPHA), Periods.previous(period), 200.0));
     }
 
-    private void createEntry(Team team, String period, Double totalCo2) {
+    private CarbonEntry createEntry(Team team, String period, Double totalCo2) {
         CarbonEntry entry = new CarbonEntry();
         entry.team = team;
         entry.period = period;
         entry.totalCo2Kg = totalCo2;
         entry.syncTimestamp = Instant.now();
         entry.persist();
+        return entry;
+    }
+
+    private void createRegionEntry(CarbonEntry entry, String region, double co2Kg) {
+        CarbonRegionEntry regionEntry = new CarbonRegionEntry();
+        regionEntry.entry = entry;
+        regionEntry.provider = CloudProvider.AWS;
+        regionEntry.region = region;
+        regionEntry.co2Kg = co2Kg;
+        regionEntry.persist();
+    }
+
+    /** The team's stored kg by provider and region, e.g. "AWS eu-central-1". */
+    private static Map<String, Double> regionsOf(String teamName, String period) {
+        return QuarkusTransaction.requiringNew().call(() -> CarbonRegionEntry.<CarbonRegionEntry>list(
+                        "entry.team = ?1 and entry.period = ?2", Team.findByName(teamName), period)
+                .stream()
+                .collect(Collectors.toMap(e -> e.provider + " " + e.region, e -> e.co2Kg)));
     }
 }

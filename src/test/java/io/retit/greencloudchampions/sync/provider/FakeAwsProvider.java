@@ -12,13 +12,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Returns {@link #co2KgByPeriod} for every project, 0 for other periods. Leaves out
- * {@link #failingPeriods} like unpublished data and fails like an unreachable API
- * for {@link #failingProjectIds}.
+ * Returns {@link #co2KgByPeriod} for every project, 0 for other periods, with the part
+ * in {@link #co2KgByRegionByPeriod} as its regions. Leaves out {@link #failingPeriods}
+ * like unpublished data and fails like an unreachable API for {@link #failingProjectIds}.
  */
 public class FakeAwsProvider extends AwsCarbonProvider {
 
     public final Map<String, Double> co2KgByPeriod = new HashMap<>();
+    public final Map<String, Map<String, Double>> co2KgByRegionByPeriod = new HashMap<>();
     public final Set<String> failingPeriods = new HashSet<>();
     public final Set<String> failingProjectIds = new HashSet<>();
     public final List<PeriodRange> fetchedRanges = new ArrayList<>();
@@ -41,8 +42,9 @@ public class FakeAwsProvider extends AwsCarbonProvider {
         for (String period : range.periods()) {
             if (!failingPeriods.contains(period)) {
                 double co2Kg = co2KgByPeriod.getOrDefault(period, 0.0);
+                Map<String, Double> co2KgByRegion = co2KgByRegionByPeriod.getOrDefault(period, Map.of());
                 results.put(period, projects.stream()
-                        .map(p -> new CarbonData(p.projectId, co2Kg))
+                        .map(p -> new CarbonData(p.projectId, co2Kg, co2KgByRegion))
                         .toList());
             }
         }

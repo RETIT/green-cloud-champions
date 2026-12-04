@@ -6,6 +6,7 @@
 CREATE SEQUENCE IF NOT EXISTS teams_seq        START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE IF NOT EXISTS cloud_projects_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE IF NOT EXISTS carbon_entries_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE IF NOT EXISTS carbon_region_entries_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE IF NOT EXISTS achievements_seq   START WITH 1 INCREMENT BY 50;
 
 CREATE TABLE teams
@@ -44,6 +45,19 @@ CREATE TABLE carbon_entries
 
 CREATE INDEX idx_carbon_entries_period ON carbon_entries (period);
 CREATE INDEX idx_carbon_entries_team   ON carbon_entries (team_id);
+
+-- The part of a carbon_entries row whose region is known, by provider and region
+-- code as the provider delivers it (e.g. eu-central-1). The rest of a provider's
+-- total has no known region. Replaced together with that row.
+CREATE TABLE carbon_region_entries
+(
+    id              BIGSERIAL      PRIMARY KEY,
+    carbon_entry_id BIGINT         NOT NULL REFERENCES carbon_entries (id) ON DELETE CASCADE,
+    provider        VARCHAR(50)    NOT NULL,
+    region          VARCHAR(255)   NOT NULL,
+    co2_kg          DECIMAL(20, 4) NOT NULL,
+    CONSTRAINT uq_carbon_region_entry UNIQUE (carbon_entry_id, provider, region)
+);
 
 -- Each achievement is granted at most once per team and period. Some store the
 -- threshold reached (e.g., the length of a green streak), and the value they
