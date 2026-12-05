@@ -25,9 +25,13 @@ public class DemoDataService {
      *                     rules of {@code AchievementService} grant for the
      *                     {@link SampleEmissions} of the team in at least 11 of the 12
      *                     calendar months as the period. As the rules compare daily
-     *                     averages, the length of the months can tip the result, so a
-     *                     single period may differ. No team qualifies for Big Saver, Green
-     *                     Streak or Annual Improver.
+     *                     averages, the length of the months can tip the result. Awards
+     *                     that depend on the calendar months are omitted, although the
+     *                     rules grant them for some periods: e.g. for 2026-07, Team Delta
+     *                     earns a three-month Green Streak for 2026-05, and further
+     *                     Personal Bests occur for Gamma and Delta. Within the 13 months of
+     *                     history, no team qualifies for Big Saver, and none can qualify
+     *                     for Annual Improver, which needs two full calendar years.
      */
     private record DemoTeam(TeamInfo info, List<DemoAchievement> achievements) {}
 
