@@ -20,22 +20,48 @@ public class DemoDataService {
 
     private static final int HISTORY_MONTHS = 13;
 
-    /** @param achievements latest first, not derived from the emissions */
+    /**
+     * @param achievements latest first. Not derived from the emissions, but those that the
+     *                     rules of {@code AchievementService} grant for the
+     *                     {@link SampleEmissions} of the team in at least 11 of the 12
+     *                     calendar months as the period. As the rules compare daily
+     *                     averages, the length of the months can tip the result, so a
+     *                     single period may differ. No team qualifies for Big Saver, Green
+     *                     Streak or Annual Improver.
+     */
     private record DemoTeam(TeamInfo info, List<DemoAchievement> achievements) {}
 
     /** @param threshold null for types without thresholds */
     private record DemoAchievement(AchievementType type, Integer threshold, int monthsAgo) {}
 
+    private static DemoAchievement champion(int monthsAgo) {
+        return new DemoAchievement(AchievementType.HIGHEST_REDUCTION, null, monthsAgo);
+    }
+
+    private static DemoAchievement mostSaved(int monthsAgo) {
+        return new DemoAchievement(AchievementType.MOST_CO2_SAVED, null, monthsAgo);
+    }
+
+    private static DemoAchievement personalBest(int monthsAgo) {
+        return new DemoAchievement(AchievementType.PERSONAL_BEST, null, monthsAgo);
+    }
+
     private static final List<DemoTeam> TEAMS = List.of(
             new DemoTeam(new TeamInfo(1L, "Team Alpha", "#75b729", "🌱"), List.of(
-                    new DemoAchievement(AchievementType.HIGHEST_REDUCTION, null, 0),
-                    new DemoAchievement(AchievementType.GREEN_STREAK, 6, 0),
-                    new DemoAchievement(AchievementType.HIGHEST_REDUCTION, null, 1),
-                    new DemoAchievement(AchievementType.GREEN_STREAK, 3, 3))),
-            new DemoTeam(new TeamInfo(2L, "Team Beta", "#3b8ecf", "💧"), List.of()),
-            new DemoTeam(new TeamInfo(3L, "Team Gamma", "#e09c1a", "⚡"), List.of()),
+                    champion(11), mostSaved(11))),
+            new DemoTeam(new TeamInfo(2L, "Team Beta", "#3b8ecf", "💧"), List.of(
+                    champion(8), mostSaved(8))),
+            new DemoTeam(new TeamInfo(3L, "Team Gamma", "#e09c1a", "⚡"), List.of(
+                    champion(0), mostSaved(0),
+                    champion(2), mostSaved(2), personalBest(2),
+                    champion(4), mostSaved(4),
+                    champion(5), mostSaved(5),
+                    champion(7), mostSaved(7),
+                    champion(10), mostSaved(10))),
             new DemoTeam(new TeamInfo(4L, "Team Delta", "#8b5cf6", "🚀"), List.of(
-                    new DemoAchievement(AchievementType.MOST_CO2_SAVED, null, 0))));
+                    champion(3), mostSaved(3),
+                    champion(6), mostSaved(6),
+                    champion(9), mostSaved(9))));
 
     public Dashboard getDashboard(String period) {
         List<String> periods = Periods.window(period, HISTORY_MONTHS);

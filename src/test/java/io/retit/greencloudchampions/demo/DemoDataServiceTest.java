@@ -6,6 +6,7 @@ import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
 import org.junit.jupiter.api.Test;
 
+import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,15 +39,36 @@ class DemoDataServiceTest {
 
     @Test
     void achievements_areRelativeToThePeriod() {
-        RankedTeam alpha = demoDataService.getDashboard(PERIOD).leaderboard().teams().stream()
-                .filter(team -> team.team().name().equals("Team Alpha"))
-                .findFirst().orElseThrow();
+        RankedTeam delta = team(demoDataService.getDashboard(PERIOD), "Team Delta");
 
-        assertEquals(List.of("2026-01", "2026-01", "2025-12", "2025-10"),
-                alpha.achievements().stream().map(AwardedAchievement::period).toList());
-        AwardedAchievement streak = alpha.achievements().get(1);
-        assertEquals(AchievementType.GREEN_STREAK, streak.type());
-        assertEquals(2, streak.tier());
+        assertEquals(List.of("2025-10", "2025-10", "2025-07", "2025-07", "2025-04", "2025-04"),
+                delta.achievements().stream().map(AwardedAchievement::period).toList());
+    }
+
+    @Test
+    void achievements_matchTheEmissions() {
+        List<RankedTeam> teams = demoDataService.getDashboard(PERIOD).leaderboard().teams();
+
+        RankedTeam largestReduction = teams.stream()
+                .max(Comparator.comparingDouble(RankedTeam::reductionPercent))
+                .orElseThrow();
+        List<String> champions = teams.stream()
+                .filter(team -> team.achievements().stream().anyMatch(achievement ->
+                        achievement.type() == AchievementType.HIGHEST_REDUCTION
+                                && achievement.period().equals(PERIOD)))
+                .map(team -> team.team().name())
+                .toList();
+        assertEquals(List.of(largestReduction.team().name()), champions);
+        RankedTeam mostAchievements = teams.stream()
+                .max(Comparator.comparingInt(team -> team.achievements().size()))
+                .orElseThrow();
+        assertEquals("Team Gamma", mostAchievements.team().name());
+    }
+
+    private static RankedTeam team(Dashboard dashboard, String name) {
+        return dashboard.leaderboard().teams().stream()
+                .filter(team -> team.team().name().equals(name))
+                .findFirst().orElseThrow();
     }
 
     private List<Double> totals() {
