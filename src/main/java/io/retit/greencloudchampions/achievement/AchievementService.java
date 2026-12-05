@@ -38,7 +38,7 @@ public class AchievementService {
      * Reduction Champion: teams below this share of the company's emissions in the
      * previous month do not compete, as small footprints swing by large percentages.
      */
-    private static final double HIGHEST_REDUCTION_MIN_SHARE_PERCENT = 1.0;
+    public static final double HIGHEST_REDUCTION_MIN_SHARE_PERCENT = 1.0;
 
     /** Big Saver: the number of previous months the baseline averages over. */
     private static final int BIG_SAVER_BASELINE_MONTHS = 3;
@@ -53,10 +53,10 @@ public class AchievementService {
     private static final List<Integer> GREEN_STREAK_THRESHOLDS = List.of(3, 6, 12);
 
     /** Personal Best: the minimum number of earlier months with data. */
-    private static final int PERSONAL_BEST_MIN_EARLIER_MONTHS = 6;
+    public static final int PERSONAL_BEST_MIN_EARLIER_MONTHS = 6;
 
     /** Personal Best: the minimum reduction vs. the previous best in percent. */
-    private static final double PERSONAL_BEST_MIN_PERCENT = 5.0;
+    public static final double PERSONAL_BEST_MIN_PERCENT = 5.0;
 
     /** Annual Improver: the thresholds, as minimum reductions in percent, ascending. */
     private static final List<Integer> ANNUAL_IMPROVER_THRESHOLDS = List.of(10, 25, 50);
