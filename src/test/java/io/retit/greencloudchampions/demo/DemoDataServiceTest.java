@@ -76,6 +76,15 @@ class DemoDataServiceTest {
         }
     }
 
+    @Test
+    void personalBest_isAwardedWhenEarned() {
+        RankedTeam gamma = team(demoDataService.getDashboard(PERIOD), "Team Gamma");
+
+        assertTrue(gamma.achievements().stream()
+                .anyMatch(achievement -> achievement.type() == AchievementType.PERSONAL_BEST
+                        && achievement.period().equals("2025-11")));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"2026-01", "2026-02", "2026-06", "2026-07", "2026-11", "2026-12"})
     void gamma_hasTheMostAchievements(String period) {
