@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -113,12 +114,49 @@ class DemoDataServiceTest {
                 .noneMatch(achievement -> achievement.type() == AchievementType.PERSONAL_BEST));
     }
 
+    /**
+     * The demo data has no such case: no candidate with a positive reduction is beaten by
+     * another team. So the rule is tested on data of its own.
+     */
     @Test
-    void noAwards_whenAnotherTeamReducesMore() {
-        Dashboard dashboard = demoDataService.getDashboard("2026-11");
+    void noReductionAwards_whenAnotherTeamReducesMore() {
+        long delta = 4L;
+        long gamma = 3L;
+        // Per day: Delta from 10 to 9 kg, Gamma from 20 to 12 kg
+        Map<Long, Map<String, Emissions>> emissions = Map.of(
+                delta, Map.of("2026-01", total(310), "2026-02", total(252)),
+                gamma, Map.of("2026-01", total(620), "2026-02", total(336)));
 
-        assertTrue(team(dashboard, "Team Delta").achievements().stream()
-                .noneMatch(achievement -> achievement.period().equals("2026-02")));
+        assertEquals(10.0, reductionPercent(emissions.get(delta)), 1e-9);
+        assertEquals(40.0, reductionPercent(emissions.get(gamma)), 1e-9);
+        assertEquals(28.0, savedKg(emissions.get(delta)), 1e-9);
+        assertEquals(224.0, savedKg(emissions.get(gamma)), 1e-9);
+        assertFalse(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, delta, "2026-02", emissions));
+        assertFalse(DemoDataService.isEarned(AchievementType.MOST_CO2_SAVED, delta, "2026-02", emissions));
+        assertTrue(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, gamma, "2026-02", emissions));
+        assertTrue(DemoDataService.isEarned(AchievementType.MOST_CO2_SAVED, gamma, "2026-02", emissions));
+        // Without the competitor, Delta's reduction suffices
+        Map<Long, Map<String, Emissions>> deltaOnly = Map.of(delta, emissions.get(delta));
+        assertTrue(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, delta, "2026-02", deltaOnly));
+        assertTrue(DemoDataService.isEarned(AchievementType.MOST_CO2_SAVED, delta, "2026-02", deltaOnly));
+    }
+
+    private static Emissions total(double co2Kg) {
+        return Emissions.ofProviders(co2Kg, null, null);
+    }
+
+    /** From 2026-01 to 2026-02, based on daily averages. */
+    private static double reductionPercent(Map<String, Emissions> emissions) {
+        double before = emissions.get("2026-01").totalCo2Kg() / 31;
+        double now = emissions.get("2026-02").totalCo2Kg() / 28;
+        return (before - now) / before * 100;
+    }
+
+    /** In 2026-02 vs. the daily rate of 2026-01. */
+    private static double savedKg(Map<String, Emissions> emissions) {
+        double before = emissions.get("2026-01").totalCo2Kg() / 31;
+        double now = emissions.get("2026-02").totalCo2Kg() / 28;
+        return (before - now) * 28;
     }
 
     /** The name of the team with the largest positive value, or null if none is positive. */

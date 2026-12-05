@@ -104,9 +104,12 @@ public class DemoDataService {
 
     /**
      * Whether the rules of {@code AchievementService} grant {@code type} to the team for
-     * {@code month}, using only the history up to {@code month}.
+     * {@code month}, using only the history up to {@code month}. Package-private for tests
+     * with other data than the sample emissions.
+     *
+     * @param emissionsByTeam by team ID, then by period
      */
-    private static boolean isEarned(AchievementType type, Long teamId, String month,
+    static boolean isEarned(AchievementType type, Long teamId, String month,
                                     Map<Long, Map<String, Emissions>> emissionsByTeam) {
         String previous = Periods.previous(month);
         Map<Long, Double> reductionPercent = new HashMap<>();
