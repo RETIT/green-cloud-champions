@@ -3,6 +3,8 @@ package io.retit.greencloudchampions.leaderboard;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissions;
 import io.retit.greencloudchampions.team.TeamInfo;
 import org.junit.jupiter.api.Test;
@@ -10,9 +12,13 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 
+import static io.retit.greencloudchampions.team.CloudProvider.AWS;
+import static io.retit.greencloudchampions.team.CloudProvider.AZURE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LeaderboardCalculatorTest {
 
@@ -81,6 +87,41 @@ class LeaderboardCalculatorTest {
     }
 
     @Test
+    void leaderboard_splitsTheEmissionsOfThePeriodByRegion() {
+        List<RankedTeam> leaderboard = calculator(
+                team(1, Map.of(PERIOD, Emissions.ofProviders(10.0, 5.0, null)),
+                        List.of(new Region(AWS, "eu-central-1", 10))),
+                team(2, Map.of(PREVIOUS, total(100))))
+                .leaderboard(Map.of()).teams();
+
+        assertEquals(new EmissionsByRegion(List.of(new Region(AWS, "eu-central-1", 10)), Map.of(AZURE, 5.0)),
+                leaderboard.getFirst().regions());
+        assertEquals(EmissionsByRegion.NONE, leaderboard.getLast().regions());
+    }
+
+    @Test
+    void summary_addsUpTheRegionsOfAllTeams() {
+        CompanySummary summary = calculator(
+                team(1, Map.of(PERIOD, Emissions.ofProviders(10.0, 5.0, null)),
+                        List.of(new Region(AWS, "eu-central-1", 10))),
+                team(2, Map.of(PERIOD, Emissions.ofProviders(4.0, null, null)),
+                        List.of(new Region(AWS, "eu-central-1", 3))))
+                .summary();
+
+        assertEquals(new EmissionsByRegion(List.of(new Region(AWS, "eu-central-1", 13)), Map.of(AWS, 1.0, AZURE, 5.0)),
+                summary.regions());
+        assertTrue(summary.hasRegionData());
+    }
+
+    @Test
+    void summary_withoutAnyRegions_hasNoRegionData() {
+        CompanySummary summary = calculator(team(1, Map.of(PERIOD, total(10)))).summary();
+
+        assertEquals(new EmissionsByRegion(List.of(), Map.of(AWS, 10.0)), summary.regions());
+        assertFalse(summary.hasRegionData());
+    }
+
+    @Test
     void summary_comparesOnlyTeamsWithDataForThePeriod() {
         CompanySummary summary = calculator(
                 team(1, Map.of(PREVIOUS, total(100), PERIOD, total(90))),
@@ -122,7 +163,11 @@ class LeaderboardCalculatorTest {
     }
 
     private static TeamEmissions team(long id, Map<String, Emissions> byPeriod) {
-        return new TeamEmissions(new TeamInfo(id, "Team " + id, "#123456", "🌱"), byPeriod);
+        return team(id, byPeriod, List.of());
+    }
+
+    private static TeamEmissions team(long id, Map<String, Emissions> byPeriod, List<Region> regions) {
+        return new TeamEmissions(new TeamInfo(id, "Team " + id, "#123456", "🌱"), byPeriod, regions);
     }
 
     private static Emissions total(Integer co2Kg) {

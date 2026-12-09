@@ -2,6 +2,8 @@ package io.retit.greencloudchampions.leaderboard;
 
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.emissions.Reductions;
 import io.retit.greencloudchampions.team.TeamInfo;
@@ -22,8 +24,11 @@ import java.util.function.Function;
  */
 public record LeaderboardCalculator(String period, List<String> historyPeriods, List<TeamEmissions> teams) {
 
-    /** @param byPeriod at least of the history, the calculator's period and the one before */
-    public record TeamEmissions(TeamInfo team, Map<String, Emissions> byPeriod) {
+    /**
+     * @param byPeriod at least of the history, the calculator's period and the one before
+     * @param regions  those of the calculator's period
+     */
+    public record TeamEmissions(TeamInfo team, Map<String, Emissions> byPeriod, List<Region> regions) {
 
         boolean hasDataIn(String period) {
             return byPeriod.containsKey(period);
@@ -66,6 +71,7 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
                 .sum();
 
         return new CompanySummary(period, total,
+                EmissionsByRegion.sum(teams.stream().map(this::regionsOf).toList()),
                 previousTotal > 0 ? previousTotal : null,
                 Reductions.fromPrevious(period, previousTotal, total),
                 teams.size(),
@@ -90,10 +96,15 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
                 previous,
                 Reductions.fromPrevious(period, previous, total),
                 companyTotal > 0 && total != null ? total / companyTotal * 100.0 : null,
+                regionsOf(team),
                 achievements,
                 historyPeriods.stream()
                         .map(p -> new HistoryPoint(p, team.in(p)))
                         .toList());
+    }
+
+    private EmissionsByRegion regionsOf(TeamEmissions team) {
+        return EmissionsByRegion.of(team.in(period), team.regions());
     }
 
     private Emissions companyEmissions(String historyPeriod) {

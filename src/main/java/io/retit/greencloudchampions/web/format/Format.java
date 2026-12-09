@@ -21,10 +21,13 @@ public final class Format {
     private Format() {
     }
 
-    /** E.g. "9.9 kg", "12 kg" or "1.24 t". */
+    /** E.g. "9.9 kg", "12 kg" or "1.24 t", and "< 0.1 kg" for emissions that would read as 0.0 kg. */
     public static String co2(Double kg) {
         if (!isFinite(kg)) {
             return EMPTY;
+        }
+        if (kg > 0 && kg < 0.05) {
+            return "< 0.1 kg";
         }
         if (Math.abs(kg) >= 999.5) {
             return number(kg / 1_000, 2) + " t";

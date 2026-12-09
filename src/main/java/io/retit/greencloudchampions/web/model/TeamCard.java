@@ -72,7 +72,7 @@ public record TeamCard(
         return new TeamCard(
                 ranked.rank(),
                 team.name(),
-                team.icon() == null || team.icon().isEmpty() ? DEFAULT_ICON : team.icon(),
+                iconOf(team),
                 TeamColor.cssColor(team.color()),
                 Badges.of(ranked.achievements()),
                 Sparkline.of(team.name() + " CO₂e over the last " + ranked.history().size() + " months",
@@ -84,8 +84,16 @@ public record TeamCard(
                 Chart.of(ranked.history()));
     }
 
+    static String iconOf(TeamInfo team) {
+        return team.icon() == null || team.icon().isEmpty() ? DEFAULT_ICON : team.icon();
+    }
+
     /** The class that highlights the first three ranks. */
     public String rankClass() {
+        return rankClass(rank);
+    }
+
+    static String rankClass(int rank) {
         return rank <= 3 ? "rank-" + rank : "";
     }
 }

@@ -1,5 +1,6 @@
 package io.retit.greencloudchampions.web;
 
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
 import io.retit.greencloudchampions.leaderboard.CompanySummary;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.Leaderboard;
@@ -452,7 +453,7 @@ class PageServiceConcurrencyTest {
         public Dashboard getDashboard(String period) {
             reads.incrementAndGet();
             String shown = period != null ? period : PERIOD;
-            CompanySummary summary = new CompanySummary(shown, version, null, null, 0, List.of());
+            CompanySummary summary = new CompanySummary(shown, version, EmissionsByRegion.NONE, null, null, 0, List.of());
             Pause pause = nextPause.getAndSet(null);
             if (pause != null) {
                 pause.hold();

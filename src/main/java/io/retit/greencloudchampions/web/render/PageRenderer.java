@@ -8,6 +8,7 @@ import io.retit.greencloudchampions.web.format.Format;
 import io.retit.greencloudchampions.web.model.MapBubble;
 import io.retit.greencloudchampions.web.model.Summary;
 import io.retit.greencloudchampions.web.model.TeamCard;
+import io.retit.greencloudchampions.web.model.TeamListEntry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -101,7 +102,8 @@ public class PageRenderer {
                     dashboard.leaderboard().teams().stream().map(TeamCard::of).toList(),
                     dashboard.isEmpty());
             case MAP -> Templates.map(layout, summary,
-                    dashboard.leaderboard().teams().stream().map(MapBubble::of).toList());
+                    dashboard.leaderboard().teams().stream().map(MapBubble::of).toList(),
+                    TeamListEntry.listOf(dashboard));
         };
     }
 

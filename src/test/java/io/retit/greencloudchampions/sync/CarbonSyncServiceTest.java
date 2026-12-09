@@ -20,9 +20,15 @@ import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -305,6 +311,81 @@ class CarbonSyncServiceTest {
         QuarkusTransaction.requiringNew().run(() ->
                 assertEquals(1, Achievement.count("type", AchievementType.HIGHEST_REDUCTION),
                         "Achievements should be evaluated once the period is complete"));
+    }
+
+    @Test
+    void syncForPeriod_waitsForARunningSync() throws Exception {
+        aws.co2KgByPeriod.put(period, 100.0);
+        aws.co2KgByRegionByPeriod.put(period, Map.of("eu-central-1", 100.0));
+        HeldFetch held = holdFirstFetch();
+
+        FutureTask<Void> first = new FutureTask<>(() -> carbonSyncService.syncForPeriod(period), null);
+        FutureTask<Void> second = new FutureTask<>(() -> carbonSyncService.syncForPeriod(period), null);
+        new Thread(first).start();
+        try {
+            await(held.started());
+            new Thread(second).start();
+            awaitUntil(carbonSyncService::hasWaitingSync, "A second sync should wait for the running one");
+            assertEquals(1, held.fetches().get(), "Only the running sync should have fetched");
+
+            held.release().countDown();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            held.release().countDown();
+        }
+        assertEquals(Map.of("AWS eu-central-1", 100.0), regionsOf(TEAM_ALPHA, period));
+    }
+
+    @Test
+    void trySyncRange_returnsWithoutSyncingWhileASyncIsRunning() throws Exception {
+        PeriodRange range = PeriodRange.of(Periods.toYearMonth(period));
+        HeldFetch held = holdFirstFetch();
+
+        FutureTask<Void> running = new FutureTask<>(() -> carbonSyncService.syncRange(range), null);
+        new Thread(running).start();
+        try {
+            await(held.started());
+            assertFalse(assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> carbonSyncService.trySyncRange(range)));
+            assertEquals(1, held.fetches().get(), "Only the running sync should have fetched");
+
+            held.release().countDown();
+            running.get(10, TimeUnit.SECONDS);
+        } finally {
+            held.release().countDown();
+        }
+        assertTrue(carbonSyncService.trySyncRange(range), "Once the running sync is done");
+    }
+
+    /** {@code started} counts down when the first fetch starts, which then waits for {@code release}. */
+    private record HeldFetch(CountDownLatch started, CountDownLatch release, AtomicInteger fetches) {}
+
+    private HeldFetch holdFirstFetch() {
+        HeldFetch held = new HeldFetch(new CountDownLatch(1), new CountDownLatch(1), new AtomicInteger());
+        aws.onFetch = () -> {
+            if (held.fetches().incrementAndGet() == 1) {
+                held.started().countDown();
+                await(held.release());
+            }
+        };
+        return held;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void awaitUntil(BooleanSupplier condition, String message) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < deadline, message);
+            Thread.sleep(1);
+        }
     }
 
     /** Makes {@link #period} a reduction for Alpha, from 200 to 100 kg, which is awarded once evaluated. */

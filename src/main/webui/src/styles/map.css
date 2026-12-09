@@ -1,3 +1,26 @@
+.map-layout {
+  display: grid;
+  /* minmax(0, …) so content can never widen the columns */
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.25em;
+  /* Rather than stretched to the list's height, so the map column can stick */
+  align-items: start;
+}
+
+@media (width <= 64em) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keeps the map in view next to a long list, unless the screen is too low for all of it */
+@media (width > 64em) and (height >= 40em) {
+  .map-column {
+    position: sticky;
+    top: calc(var(--site-header-height) + 1.25em);
+  }
+}
+
 gcc-world-map {
   display: block;
   background: var(--retit-surface);
@@ -107,4 +130,158 @@ gcc-world-map svg {
 .legend-circle.large {
   width: 30px;
   height: 30px;
+}
+
+.team-list {
+  background: var(--retit-surface);
+  border-radius: 3px;
+  box-shadow: var(--retit-shadow);
+  overflow: hidden;
+}
+
+.team-entry + .team-entry {
+  border-top: 1px solid var(--retit-border);
+}
+
+/* The summary's too, as its hover background would cover the entry's */
+.team-entry[open],
+.team-entry[open] > summary {
+  box-shadow: inset 3px 0 var(--retit-green);
+}
+
+.team-entry summary {
+  display: grid;
+  grid-template-columns: calc(2.2em + 2px) auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "rank icon info metrics chevron";
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.75em 1em;
+  cursor: pointer;
+  /* Replaced by the chevron */
+  list-style: none;
+  transition: background-color 0.15s ease;
+}
+
+.team-entry summary::-webkit-details-marker {
+  display: none;
+}
+
+.team-entry summary:hover {
+  background: color-mix(in srgb, var(--retit-green) 5%, var(--retit-surface));
+}
+
+.team-entry summary:focus-visible {
+  outline: 2px solid var(--retit-green);
+  /* The list clips what is outside */
+  outline-offset: -2px;
+}
+
+.team-entry .rank-badge {
+  grid-area: rank;
+}
+
+.team-entry .team-icon {
+  grid-area: icon;
+  font-size: 1.3em;
+  /* The same for every emoji, so the names line up */
+  width: 1.25em;
+  text-align: center;
+}
+
+.entry-info {
+  grid-area: info;
+}
+
+.entry-providers {
+  display: block;
+  font-size: 0.75em;
+  color: var(--retit-text-light);
+}
+
+/* Wraps between the providers, not within one */
+.entry-providers span {
+  white-space: nowrap;
+}
+
+.entry-providers span + span::before {
+  content: " · ";
+}
+
+.entry-metrics {
+  grid-area: metrics;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.entry-total {
+  display: block;
+  font-weight: 600;
+}
+
+.entry-metrics .reduction {
+  display: block;
+  font-size: 0.75em;
+}
+
+.team-entry .chevron {
+  grid-area: chevron;
+}
+
+.team-entry[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.entry-breakdown {
+  margin: 0 1em;
+  padding: 0.5em 0 0.75em;
+  border-top: 1px solid var(--retit-border);
+}
+
+.region-breakdown {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.region-breakdown :is(th, td) {
+  padding: 0.25em 0.5em;
+  text-align: left;
+  font-weight: 400;
+}
+
+.region-breakdown :is(th, td):first-child {
+  padding-left: 0;
+  overflow-wrap: anywhere;
+}
+
+.region-breakdown :is(th, td):last-child {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.region-breakdown thead th {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--retit-text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.region-breakdown tbody tr {
+  border-top: 1px solid color-mix(in srgb, var(--retit-border) 50%, var(--retit-surface));
+}
+
+.region-breakdown td:last-child {
+  font-weight: 600;
+}
+
+.region-breakdown tr.other th {
+  color: var(--retit-text-light);
+}
+
+.breakdown-empty {
+  font-size: 0.8em;
+  color: var(--retit-text-light);
 }

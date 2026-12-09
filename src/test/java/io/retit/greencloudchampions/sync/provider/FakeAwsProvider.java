@@ -25,6 +25,7 @@ public class FakeAwsProvider extends AwsCarbonProvider {
     public final List<PeriodRange> fetchedRanges = new ArrayList<>();
     public boolean fetchedInTransaction = false;
     public boolean enabled = true;
+    public Runnable onFetch = () -> { };
 
     @Override
     public boolean isEnabled() {
@@ -33,6 +34,7 @@ public class FakeAwsProvider extends AwsCarbonProvider {
 
     @Override
     public Map<String, List<CarbonData>> fetchCarbonData(List<CloudProject> projects, PeriodRange range) {
+        onFetch.run();
         fetchedRanges.add(range);
         fetchedInTransaction |= QuarkusTransaction.isActive();
         if (projects.stream().anyMatch(p -> failingProjectIds.contains(p.projectId))) {

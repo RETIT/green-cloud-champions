@@ -30,11 +30,15 @@ function showChartError(chart: Element) {
   chart.replaceChildren("The chart could not be loaded. ", reload);
 }
 
-// Captured, as toggle events don't bubble
+// Captured, as toggle events don't bubble. Only the leaderboard's cards, not the map's team list.
 document.addEventListener(
   "toggle",
   ({ target }) => {
-    if (target instanceof HTMLDetailsElement && target.open) {
+    if (
+      target instanceof HTMLDetailsElement &&
+      target.classList.contains("card") &&
+      target.open
+    ) {
       target.scrollIntoView({ block: "nearest" });
       void loadChart(target);
     }
@@ -43,5 +47,5 @@ document.addEventListener(
 );
 // Opened before this script was loaded
 document
-  .querySelectorAll("details[open]")
+  .querySelectorAll("details.card[open]")
   .forEach((card) => void loadChart(card));

@@ -4,7 +4,11 @@ import io.retit.greencloudchampions.achievement.Achievement;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
+import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.Periods;
+import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.team.Team;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -390,6 +395,47 @@ class LeaderboardServiceTest {
         assertEquals(2000.0, summary.history().get(2).emissions().totalCo2Kg(), 0.01, "Sum of all teams");
     }
 
+    @Test
+    @Transactional
+    void getDashboard_splitsTheEmissionsOfThePeriodByRegion() {
+        Team alpha = Team.findByName(TEAM_ALPHA);
+        Team beta = Team.findByName(TEAM_BETA);
+        // As doubles, 3 × 20.2 is a few 1e-15 less than 60.6
+        CarbonEntry alphaEntry = createEntry(alpha, "2024-06", Emissions.ofProviders(60.6, null, null));
+        createRegionEntry(alphaEntry, CloudProvider.AWS, "eu-central-1", 20.2);
+        createRegionEntry(alphaEntry, CloudProvider.AWS, "us-east-1", 20.2);
+        createRegionEntry(alphaEntry, CloudProvider.AWS, "global", 20.2);
+        createEntry(beta, "2024-06", Emissions.ofProviders(10.0, null, 5.0));
+        createRegionEntry(createEntry(beta, "2024-05", Emissions.ofProviders(10.0, null, null)),
+                CloudProvider.AWS, "us-east-1", 10.0);
+
+        var dashboard = leaderboardService.getDashboard("2024-06");
+
+        var alphaRegions = findEntry(dashboard.leaderboard(), TEAM_ALPHA).regions();
+        assertEquals(List.of("eu-central-1", "global", "us-east-1"),
+                alphaRegions.regions().stream().map(Region::code).toList());
+        assertEquals(Map.of(), alphaRegions.unknownCo2Kg(), "Every region of Alpha is known");
+        var betaRegions = findEntry(dashboard.leaderboard(), TEAM_BETA).regions();
+        assertEquals(List.of(), betaRegions.regions());
+        assertEquals(Map.of(CloudProvider.AWS, 10.0, CloudProvider.GCP, 5.0), betaRegions.unknownCo2Kg());
+        assertEquals(3, dashboard.summary().regions().regions().size());
+        assertTrue(dashboard.summary().hasRegionData());
+    }
+
+    @Test
+    @Transactional
+    void getDashboard_ofAPeriodWithoutRegionRows_hasNoRegionData() {
+        Team alpha = Team.findByName(TEAM_ALPHA);
+        createEntry(alpha, "2024-05", Emissions.ofProviders(100.0, null, null));
+        createRegionEntry(createEntry(alpha, "2024-06", Emissions.ofProviders(10.0, null, null)),
+                CloudProvider.AWS, "eu-central-1", 10.0);
+
+        var summary = leaderboardService.getDashboard("2024-05").summary();
+
+        assertFalse(summary.hasRegionData());
+        assertEquals(Map.of(CloudProvider.AWS, 100.0), summary.regions().unknownCo2Kg());
+    }
+
     private static RankedTeam findEntry(Leaderboard leaderboard, String teamName) {
         return leaderboard.teams().stream()
                 .filter(e -> teamName.equals(e.team().name()))
@@ -412,11 +458,25 @@ class LeaderboardServiceTest {
     }
 
     private void createEntry(Team team, String period, Double totalCo2) {
+        createEntry(team, period, new Emissions(totalCo2, null, null, null));
+    }
+
+    private CarbonEntry createEntry(Team team, String period, Emissions emissions) {
         CarbonEntry entry = new CarbonEntry();
         entry.team = team;
         entry.period = period;
-        entry.totalCo2Kg = totalCo2;
+        emissions.copyTo(entry);
         entry.syncTimestamp = Instant.now();
         entry.persist();
+        return entry;
+    }
+
+    private void createRegionEntry(CarbonEntry entry, CloudProvider provider, String region, double co2Kg) {
+        CarbonRegionEntry regionEntry = new CarbonRegionEntry();
+        regionEntry.entry = entry;
+        regionEntry.provider = provider;
+        regionEntry.region = region;
+        regionEntry.co2Kg = co2Kg;
+        regionEntry.persist();
     }
 }

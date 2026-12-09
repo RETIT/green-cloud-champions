@@ -17,9 +17,11 @@ import io.retit.greencloudchampions.achievement.Achievement;
 import io.retit.greencloudchampions.achievement.AchievementEvaluation;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardService;
+import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.team.Team;
 import io.retit.greencloudchampions.web.render.View;
 import jakarta.inject.Inject;
@@ -35,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.*;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
@@ -129,6 +132,38 @@ class PageResourceTest {
         assertEquals(Set.of("1", "2", "3", "4"), bubbles.keySet());
         assertEquals("Team Alpha", bubbles.get("1"));
         assertEquals(bubbles, tooltips);
+    }
+
+    @Test
+    void map_listsAllTeamsThenEachTeamWithItsRegions() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            CarbonEntry alpha = CarbonEntry.find("team.name = ?1 and period = ?2", "Team Alpha", period).firstResult();
+            createRegionEntry(alpha, "eu-central-1", 30);
+            createRegionEntry(alpha, "global", 15);
+        });
+        assertTrue(pageService.refresh());
+
+        List<MatchResult> entries = Pattern.compile(
+                        "<details class=\"team-entry[^\"]*\" name=\"map-team\"( open)?>(.*?)</details>", Pattern.DOTALL)
+                .matcher(getHtml("/map")).results().toList();
+
+        assertEquals(5, entries.size(), "All teams, then the 4 teams");
+        assertEquals(List.of(true, false, false, false, false),
+                entries.stream().map(entry -> entry.group(1) != null).toList(), "Only all teams should be open");
+        String all = entries.get(0).group(2);
+        assertTrue(all.contains("<span class=\"team-name\">All teams</span>"), all);
+        assertTrue(all.contains("<span class=\"entry-total\">950 kg</span>"), all);
+        String alpha = entries.get(1).group(2);
+        assertTrue(alpha.contains("<span class=\"team-name\">Team Alpha</span>"), alpha);
+        assertTrue(alpha.contains("<span>AWS 50 kg</span>"), alpha);
+        List<String> regions = Pattern.compile("<th scope=\"row\">(.*?)</th>\\s*<td>(.*?)</td>\\s*<td>(.*?)</td>")
+                .matcher(alpha).results()
+                .map(row -> row.group(1) + " | " + row.group(2) + " | " + row.group(3))
+                .toList();
+        assertEquals(List.of(
+                "<code>eu-central-1</code> | AWS | 30 kg",
+                "Global (not region-specific) | AWS | 15 kg",
+                "Region unknown | AWS | 5.0 kg"), regions);
     }
 
     /** The first group of each match, the rank, to the second one, the team's name. */
@@ -336,6 +371,8 @@ class PageResourceTest {
         String map = getHtml("/demo/map");
         assertTrue(map.contains("Demo data:"));
         assertTrue(map.contains("Carbon Footprint World Map"));
+        assertTrue(map.contains("<code>eu-central-1</code>"), map);
+        assertTrue(map.contains("Global (not region-specific)"), map);
 
         assertFalse(getHtml("/").contains("Demo data:"));
     }
@@ -390,6 +427,15 @@ class PageResourceTest {
     private static String format(String period) {
         Month month = Periods.toYearMonth(period).getMonth();
         return month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + period.substring(0, 4);
+    }
+
+    private static void createRegionEntry(CarbonEntry entry, String region, double co2Kg) {
+        CarbonRegionEntry regionEntry = new CarbonRegionEntry();
+        regionEntry.entry = entry;
+        regionEntry.provider = CloudProvider.AWS;
+        regionEntry.region = region;
+        regionEntry.co2Kg = co2Kg;
+        regionEntry.persist();
     }
 
     private static void createEntry(Team team, String period, double totalCo2Kg) {

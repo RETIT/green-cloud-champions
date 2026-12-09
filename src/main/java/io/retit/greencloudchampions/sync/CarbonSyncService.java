@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 @ApplicationScoped
@@ -53,12 +54,18 @@ public class CarbonSyncService {
     @Inject
     CarbonSyncConfig syncConfig;
 
+    private final ReentrantLock syncLock = new ReentrantLock();
+
     /**
-     * Syncs the last {@code carbon.sync.months} months, ending with the previous month,
-     * the latest one the providers can have published.
+     * The last {@code carbon.sync.months} months, ending with the previous month, the
+     * latest one the providers can have published.
      */
+    public PeriodRange recentPeriods() {
+        return PeriodRange.ending(Periods.toYearMonth(Periods.previous()), syncConfig.months());
+    }
+
     public PeriodRange syncRecentPeriods() {
-        PeriodRange range = PeriodRange.ending(Periods.toYearMonth(Periods.previous()), syncConfig.months());
+        PeriodRange range = recentPeriods();
         syncRange(range);
         return range;
     }
@@ -71,9 +78,48 @@ public class CarbonSyncService {
      * Runs outside of any transaction, so that no transaction holds a database connection
      * or runs into its timeout while the provider APIs are called. Reading the teams and
      * storing each team's data use short transactions of their own.
+     * <p>
+     * Waits for a sync that is already running, e.g. an admin sync when the scheduled one
+     * starts, as two at once would collide replacing the same regions and could both
+     * evaluate a period's achievements.
      */
     @Transactional(Transactional.TxType.NOT_SUPPORTED)
     public void syncRange(PeriodRange range) {
+        if (!syncLock.tryLock()) {
+            LOG.infof("Waiting for the running carbon data sync before syncing periods %s", range);
+            syncLock.lock();
+        }
+        try {
+            sync(range);
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    /**
+     * Like {@link #syncRange}, but doesn't wait for a sync that is already running.
+     *
+     * @return false, without syncing, if a sync is already running
+     */
+    @Transactional(Transactional.TxType.NOT_SUPPORTED)
+    public boolean trySyncRange(PeriodRange range) {
+        if (!syncLock.tryLock()) {
+            LOG.infof("Not syncing periods %s, as a carbon data sync is already running", range);
+            return false;
+        }
+        try {
+            sync(range);
+        } finally {
+            syncLock.unlock();
+        }
+        return true;
+    }
+
+    boolean hasWaitingSync() {
+        return syncLock.hasQueuedThreads();
+    }
+
+    private void sync(PeriodRange range) {
         if (!anyProviderEnabled()) {
             // Would otherwise overwrite the stored data with entries without emissions
             LOG.infof("No cloud provider enabled, skipping carbon data sync for periods %s.", range);
