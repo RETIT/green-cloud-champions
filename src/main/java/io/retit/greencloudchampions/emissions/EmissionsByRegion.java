@@ -31,6 +31,10 @@ public record EmissionsByRegion(List<Region> regions, Map<CloudProvider, Double>
         }
 
         public boolean isGlobal() {
+            return isGlobal(provider, code);
+        }
+
+        public static boolean isGlobal(CloudProvider provider, String code) {
             return provider == CloudProvider.AWS && GLOBAL.equals(code);
         }
     }

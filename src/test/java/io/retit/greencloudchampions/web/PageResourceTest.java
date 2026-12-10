@@ -39,7 +39,6 @@ import java.time.format.TextStyle;
 import java.util.*;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
 import static io.restassured.RestAssured.given;
@@ -115,47 +114,55 @@ class PageResourceTest {
 
         assertTrue(html.contains("Company CO₂e in " + format(period)), html);
         assertTrue(html.contains("Carbon Footprint World Map"));
-        assertEquals(4, html.split("<g class=\"team-bubble\"", -1).length - 1);
-        assertEquals(4, html.split("<template ", -1).length - 1);
-        assertEquals(1, html.split("class=\"pulse-ring\"", -1).length - 1, "Only the best team's bubble");
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map\" aria-current=\"page\">"));
+        assertEquals(List.of(), dotsOf(html));
+        assertTrue(html.contains("<p class=\"map-note\">There is no regional data for " + format(period)), html);
     }
 
     @Test
-    void map_hasATooltipForEachBubble() {
-        Map<String, String> bubbles = namesByRank(
-                "<g class=\"team-bubble\" data-rank=\"(\\d+)\">.*?<text class=\"team-label\"[^>]*>(.*?)</text>");
-        // The icon, then the name
-        Map<String, String> tooltips = namesByRank(
-                "<template data-rank=\"(\\d+)\">.*?<div class=\"tooltip-name\">\\S+ (.*?)</div>");
+    void map_hasADotPerLocationWithEmissions() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            createRegionEntry(entryOf("Team Alpha"), "eu-central-1", 30);
+            createRegionEntry(entryOf("Team Alpha"), "global", 15);
+            createRegionEntry(entryOf("Team Beta"), "us-east-1", 237.5);
+            createRegionEntry(entryOf("Team Gamma"), "eu-central-1", 8);
+            createRegionEntry(entryOf("Team Gamma"), "ap-northeast-1", 9.5);
+        });
+        assertTrue(pageService.refresh());
 
-        assertEquals(Set.of("1", "2", "3", "4"), bubbles.keySet());
-        assertEquals("Team Alpha", bubbles.get("1"));
-        assertEquals(bubbles, tooltips);
+        String html = getHtml("/map");
+
+        // Of the 950 kg: Virginia 25%, Frankfurt 4%, Tokyo 1%, which is below the minimum size
+        assertEquals(List.of("virginia 12.5", "frankfurt 5.0", "tokyo 3.0"), dotsOf(html));
+        assertTrue(html.contains("<title>Frankfurt: eu-central-1</title>"), html);
+        assertTrue(html.contains("<span class=\"map-caption\">All teams</span>"), html);
+        assertFalse(html.contains("class=\"map-note\""), html);
     }
 
     @Test
     void map_listsAllTeamsThenEachTeamWithItsRegions() {
         QuarkusTransaction.requiringNew().run(() -> {
-            CarbonEntry alpha = CarbonEntry.find("team.name = ?1 and period = ?2", "Team Alpha", period).firstResult();
-            createRegionEntry(alpha, "eu-central-1", 30);
-            createRegionEntry(alpha, "global", 15);
+            createRegionEntry(entryOf("Team Alpha"), "eu-central-1", 30);
+            createRegionEntry(entryOf("Team Alpha"), "global", 15);
         });
         assertTrue(pageService.refresh());
 
         List<MatchResult> entries = Pattern.compile(
-                        "<details class=\"team-entry[^\"]*\" name=\"map-team\"( open)?>(.*?)</details>", Pattern.DOTALL)
+                        "<details class=\"team-entry[^\"]*\" name=\"map-team\" data-selection=\"(\\w+)\"( open)?>(.*?)</details>",
+                        Pattern.DOTALL)
                 .matcher(getHtml("/map")).results().toList();
 
         assertEquals(5, entries.size(), "All teams, then the 4 teams");
+        assertEquals(List.of("all", "1", "2", "3", "4"), entries.stream().map(entry -> entry.group(1)).toList());
         assertEquals(List.of(true, false, false, false, false),
-                entries.stream().map(entry -> entry.group(1) != null).toList(), "Only all teams should be open");
-        String all = entries.get(0).group(2);
+                entries.stream().map(entry -> entry.group(2) != null).toList(), "Only all teams should be open");
+        String all = entries.get(0).group(3);
         assertTrue(all.contains("<span class=\"team-name\">All teams</span>"), all);
         assertTrue(all.contains("<span class=\"entry-total\">950 kg</span>"), all);
-        String alpha = entries.get(1).group(2);
+        String alpha = entries.get(1).group(3);
         assertTrue(alpha.contains("<span class=\"team-name\">Team Alpha</span>"), alpha);
         assertTrue(alpha.contains("<span>AWS 50 kg</span>"), alpha);
+        assertTrue(alpha.contains("<tr data-location=\"frankfurt\">"), alpha);
         List<String> regions = Pattern.compile("<th scope=\"row\">(.*?)</th>\\s*<td>(.*?)</td>\\s*<td>(.*?)</td>")
                 .matcher(alpha).results()
                 .map(row -> row.group(1) + " | " + row.group(2) + " | " + row.group(3))
@@ -166,10 +173,16 @@ class PageResourceTest {
                 "Region unknown | AWS | 5.0 kg"), regions);
     }
 
-    /** The first group of each match, the rank, to the second one, the team's name. */
-    private static Map<String, String> namesByRank(String regex) {
-        return Pattern.compile(regex, Pattern.DOTALL).matcher(getHtml("/map")).results()
-                .collect(Collectors.toMap(match -> match.group(1), match -> match.group(2)));
+    /** E.g. "frankfurt 5.0", the location and radius of each dot, in the order they are drawn. */
+    private static List<String> dotsOf(String html) {
+        return Pattern.compile("<circle class=\"map-dot\" data-location=\"([^\"]+)\" cx=\"[^\"]+\" cy=\"[^\"]+\" r=\"([^\"]+)\">")
+                .matcher(html).results()
+                .map(dot -> dot.group(1) + " " + dot.group(2))
+                .toList();
+    }
+
+    private CarbonEntry entryOf(String teamName) {
+        return CarbonEntry.find("team.name = ?1 and period = ?2", teamName, period).firstResult();
     }
 
     @Test

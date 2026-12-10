@@ -2,7 +2,7 @@ package io.retit.greencloudchampions.web.render;
 
 import io.quarkus.qute.CheckedTemplate;
 import io.quarkus.qute.TemplateInstance;
-import io.retit.greencloudchampions.web.model.MapBubble;
+import io.retit.greencloudchampions.web.model.MapView;
 import io.retit.greencloudchampions.web.model.Summary;
 import io.retit.greencloudchampions.web.model.TeamCard;
 import io.retit.greencloudchampions.web.model.TeamListEntry;
@@ -20,8 +20,7 @@ final class Templates {
     static native TemplateInstance leaderboard(Layout layout, Summary summary, List<TeamCard> teams, boolean empty);
 
     /** @param teams all teams, then each team */
-    static native TemplateInstance map(Layout layout, Summary summary, List<MapBubble> bubbles,
-                                       List<TeamListEntry> teams);
+    static native TemplateInstance map(Layout layout, Summary summary, MapView map, List<TeamListEntry> teams);
 
     static native TemplateInstance error(Layout layout, ErrorPage error);
 }

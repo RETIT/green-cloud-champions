@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -253,6 +254,15 @@ class CarbonSyncServiceTest {
 
         assertEquals(Map.of("AWS eu-central-1", 60.0, "AWS global", 30.0), regionsOf(TEAM_ALPHA, period));
         assertEquals(Map.of(), regionsOf(TEAM_GAMMA, period), "A team without AWS projects should have no regions");
+    }
+
+    @Test
+    void uncataloguedRegions_areThoseWithoutALocation() {
+        Map<String, Map<CloudProvider, CarbonSyncService.ProviderEmissions>> emissions = Map.of(period, Map.of(
+                CloudProvider.AWS, new CarbonSyncService.ProviderEmissions(100.0,
+                        Map.of("eu-central-1", 50.0, "global", 20.0, "xx-nowhere-1", 30.0))));
+
+        assertEquals(Set.of("AWS xx-nowhere-1"), carbonSyncService.uncataloguedRegions(emissions));
     }
 
     @Test

@@ -59,6 +59,18 @@ class FormatTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
+            0,      0.0%
+            0.0001, '< 0.1%'
+            0.0499, '< 0.1%'
+            0.05,   0.1%
+            64,     64.0%
+            """)
+    void share(double percent, String expected) {
+        assertEquals(expected, Format.share(percent));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
             5,     ↓ 5.0%, POSITIVE
             0.05,  ↓ 0.1%, POSITIVE
             -12.3, ↑ 12.3%, NEGATIVE

@@ -4,8 +4,9 @@ import io.quarkus.oidc.OidcSession;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.spi.runtime.AuthorizationController;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
+import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.web.format.Format;
-import io.retit.greencloudchampions.web.model.MapBubble;
+import io.retit.greencloudchampions.web.model.MapView;
 import io.retit.greencloudchampions.web.model.Summary;
 import io.retit.greencloudchampions.web.model.TeamCard;
 import io.retit.greencloudchampions.web.model.TeamListEntry;
@@ -26,6 +27,9 @@ public class PageRenderer {
 
     @Inject
     Assets assets;
+
+    @Inject
+    RegionCatalog regionCatalog;
 
     /** Disabled in dev mode by {@code quarkus.security.auth.enabled-in-dev-mode=false}. */
     @Inject
@@ -95,15 +99,15 @@ public class PageRenderer {
         return rendered;
     }
 
-    private static TemplateInstance template(View view, Layout layout, Dashboard dashboard) {
+    private TemplateInstance template(View view, Layout layout, Dashboard dashboard) {
         Summary summary = Summary.of(dashboard.summary());
         return switch (view) {
             case LEADERBOARD -> Templates.leaderboard(layout, summary,
                     dashboard.leaderboard().teams().stream().map(TeamCard::of).toList(),
                     dashboard.isEmpty());
             case MAP -> Templates.map(layout, summary,
-                    dashboard.leaderboard().teams().stream().map(MapBubble::of).toList(),
-                    TeamListEntry.listOf(dashboard));
+                    MapView.of(dashboard, regionCatalog),
+                    TeamListEntry.listOf(dashboard, regionCatalog));
         };
     }
 

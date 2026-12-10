@@ -31,105 +31,87 @@ gcc-world-map {
   overflow: hidden;
 }
 
-gcc-world-map svg {
+.world-map {
+  margin: 0;
+  /* For the legend's sizes, which are relative to the map's width */
+  container-type: inline-size;
+}
+
+.world-map svg {
   width: 100%;
   height: auto;
   display: block;
+  background: var(--retit-map-ocean);
+  border-radius: 3px;
+  /* Large dots at the edges may reach into the padding */
+  overflow: visible;
 }
 
 .land {
   fill: var(--retit-map-land);
   stroke: color-mix(in srgb, var(--retit-map-land) 70%, var(--retit-green-dark));
-  stroke-width: 0.5;
+  stroke-width: 0.5px;
+  vector-effect: non-scaling-stroke;
 }
 
-.ocean {
-  fill: var(--retit-map-ocean);
+.map-dot {
+  fill: var(--retit-map-dot);
+  fill-opacity: 0.35;
+  stroke: var(--retit-map-dot);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  transition: fill-opacity 0.15s ease;
 }
 
-.graticule {
-  fill: none;
-  stroke: var(--retit-border);
-  stroke-width: 0.3;
+.map-dot:hover,
+.map-dot.highlighted {
+  fill-opacity: 0.75;
+  stroke-width: 2px;
 }
 
-.team-bubble {
-  cursor: pointer;
+.world-map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75em 1.5em;
+  margin-top: 1em;
 }
 
-.team-bubble circle {
-  opacity: 0.82;
-  transition: all 0.25s ease;
-}
-
-.team-bubble:hover circle {
-  opacity: 1;
-  filter: drop-shadow(0 0 6px currentColor);
-}
-
-.team-bubble text {
-  fill: var(--retit-white);
-  font-size: 10px;
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-  font-weight: 700;
-}
-
-.team-bubble .team-label {
-  fill: var(--retit-text);
-  font-size: 9px;
+.map-caption {
   font-weight: 600;
-}
-
-@keyframes pulse-ring {
-  0% {
-    r: 0;
-    opacity: 0.6;
-  }
-  100% {
-    r: 40px;
-    opacity: 0;
-  }
-}
-
-.team-bubble .pulse-ring {
-  fill: none;
-  stroke-width: 2;
-  animation: pulse-ring 2.5s ease-out infinite;
 }
 
 .map-legend {
   display: flex;
-  gap: 1.5em;
-  margin-top: 1em;
-  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.9em;
   font-size: 0.78em;
   color: var(--retit-text-light);
-  align-items: center;
   font-weight: 400;
 }
 
-.legend-item {
+.legend-size {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.4em;
+  gap: 0.3em;
 }
 
-.legend-circle {
+.legend-dot {
+  /* As large as a dot of the share on the map */
+  width: calc(var(--width) * 1cqi);
+  aspect-ratio: 1;
+  box-sizing: border-box;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--retit-green-dark) 25%, var(--retit-bg));
-  border: 2px solid var(--retit-green-dark);
+  background: color-mix(in srgb, var(--retit-map-dot) 35%, transparent);
+  border: 1px solid var(--retit-map-dot);
 }
 
-.legend-circle.small {
-  width: 14px;
-  height: 14px;
-}
-
-.legend-circle.large {
-  width: 30px;
-  height: 30px;
+.map-note {
+  margin: 0.75em 0 0;
+  font-size: 0.8em;
+  color: var(--retit-text-light);
 }
 
 .team-list {

@@ -37,6 +37,7 @@
   /* World map */
   --retit-map-land: #dbf1bf;
   --retit-map-ocean: #e8f4fb;
+  --retit-map-dot: #568139;
 
   /* Cloud providers (charts) */
   --provider-aws: #eb6834;
@@ -82,6 +83,7 @@
     /* World map */
     --retit-map-land: #2b3b24;
     --retit-map-ocean: #15212a;
+    --retit-map-dot: #9ccc65;
 
     /* Cloud providers (charts) */
     --provider-aws: #d95926;

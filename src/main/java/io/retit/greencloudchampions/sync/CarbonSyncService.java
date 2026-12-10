@@ -5,9 +5,11 @@ import io.retit.greencloudchampions.achievement.AchievementService;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
 import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.PeriodRange;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.event.DashboardDataChanged;
+import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.sync.provider.AwsCarbonProvider;
 import io.retit.greencloudchampions.sync.provider.AzureCarbonProvider;
 import io.retit.greencloudchampions.sync.provider.CarbonDataUnavailableException;
@@ -28,6 +30,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
@@ -53,6 +57,9 @@ public class CarbonSyncService {
 
     @Inject
     CarbonSyncConfig syncConfig;
+
+    @Inject
+    RegionCatalog regionCatalog;
 
     private final ReentrantLock syncLock = new ReentrantLock();
 
@@ -126,17 +133,23 @@ public class CarbonSyncService {
             return;
         }
         LOG.infof("Starting carbon data sync for periods %s", range);
+        Set<String> uncatalogued = new TreeSet<>();
         try {
             for (TeamProjects team : findTeamProjects()) {
                 Map<String, Map<CloudProvider, ProviderEmissions>> emissionsByPeriod = fetchTeamData(team, range);
                 if (!emissionsByPeriod.isEmpty()) {
                     storeTeamData(team.teamId(), emissionsByPeriod);
+                    uncatalogued.addAll(uncataloguedRegions(emissionsByPeriod));
                 }
             }
             LOG.infof("Carbon data sync complete for periods %s", range);
             evaluateNewCompletePeriods(range.periods());
         } finally {
             // Also after a failure, as the teams stored before it are kept
+            if (!uncatalogued.isEmpty()) {
+                LOG.warnf("Regions missing from the region catalog, their emissions count as \"Region unknown\": %s",
+                        String.join(", ", uncatalogued));
+            }
             dataChanged.fire(new DashboardDataChanged());
         }
     }
@@ -205,6 +218,17 @@ public class CarbonSyncService {
             emissionsByPeriod.put(period, inPeriod);
         }
         return emissionsByPeriod;
+    }
+
+    /** E.g. "AWS eu-central-1", for each region without a location in the {@link RegionCatalog}. */
+    Set<String> uncataloguedRegions(Map<String, Map<CloudProvider, ProviderEmissions>> emissionsByPeriod) {
+        Set<String> uncatalogued = new TreeSet<>();
+        emissionsByPeriod.values().forEach(byProvider -> byProvider.forEach((provider, emissions) ->
+                emissions.co2KgByRegion().keySet().stream()
+                        .filter(code -> !Region.isGlobal(provider, code)
+                                && regionCatalog.locationOf(provider, code).isEmpty())
+                        .forEach(code -> uncatalogued.add(provider + " " + code))));
+        return uncatalogued;
     }
 
     private CarbonProvider carbonProvider(CloudProvider provider) {

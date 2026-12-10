@@ -5,6 +5,7 @@ import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissions;
+import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.TeamInfo;
 import io.retit.greencloudchampions.web.format.Trend;
 import io.retit.greencloudchampions.web.model.TeamListEntry.ProviderTotal;
@@ -22,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TeamListEntryTest {
+
+    private static final RegionCatalog CATALOG = new RegionCatalog();
 
     private static final String PERIOD = "2026-08";
     private static final String PREVIOUS = "2026-07";
@@ -49,12 +52,13 @@ class TeamListEntryTest {
         assertEquals(List.of(new ProviderTotal("AWS", "100 kg"), new ProviderTotal("Azure", "30 kg")),
                 alpha.providers());
         assertEquals(List.of(
-                new RegionRow("eu-central-1", null, "AWS", "60 kg"),
-                new RegionRow("us-east-1", null, "AWS", "10 kg"),
-                new RegionRow(null, "Global (not region-specific)", "AWS", "25 kg"),
-                new RegionRow(null, "Region unknown", "AWS, Azure", "35 kg")), alpha.regions());
+                new RegionRow("eu-central-1", null, "AWS", "60 kg", "frankfurt"),
+                new RegionRow("us-east-1", null, "AWS", "10 kg", "virginia"),
+                new RegionRow(null, "Global (not region-specific)", "AWS", "25 kg", null),
+                new RegionRow(null, "Region unknown", "AWS, Azure", "35 kg", null)), alpha.regions());
         assertTrue(alpha.hasData());
         assertFalse(alpha.open());
+        assertEquals("1", alpha.selection());
     }
 
     @Test
@@ -81,11 +85,24 @@ class TeamListEntryTest {
         assertEquals(List.of(new ProviderTotal("AWS", "150 kg"), new ProviderTotal("Azure", "10 kg"),
                 new ProviderTotal("GCP", "20 kg")), all.providers());
         assertEquals(List.of(
-                new RegionRow("eu-central-1", null, "AWS", "90 kg"),
-                new RegionRow("westeurope", null, "Azure", "10 kg"),
-                new RegionRow(null, "Global (not region-specific)", "AWS", "40 kg"),
-                new RegionRow(null, "Region unknown", "AWS, GCP", "40 kg")), all.regions());
+                new RegionRow("eu-central-1", null, "AWS", "90 kg", "frankfurt"),
+                new RegionRow("westeurope", null, "Azure", "10 kg", "netherlands"),
+                new RegionRow(null, "Global (not region-specific)", "AWS", "40 kg", null),
+                new RegionRow(null, "Region unknown", "AWS, GCP", "40 kg", null)), all.regions());
         assertTrue(all.hasData());
+        assertEquals("all", all.selection());
+    }
+
+    @Test
+    void regionsMissingFromTheCatalog_countAsUnknown() {
+        TeamListEntry alpha = listOf(new TeamEmissions(ALPHA, Map.of(PERIOD, Emissions.ofProviders(100.0, 50.0, null)),
+                List.of(new Region(AWS, "eu-central-1", 60.0), new Region(AWS, "xx-nowhere-1", 30.0),
+                        new Region(AZURE, "nowhere", 50.0))))
+                .get(1);
+
+        assertEquals(List.of(
+                new RegionRow("eu-central-1", null, "AWS", "60 kg", "frankfurt"),
+                new RegionRow(null, "Region unknown", "AWS, Azure", "90 kg", null)), alpha.regions());
     }
 
     @Test
@@ -124,6 +141,6 @@ class TeamListEntryTest {
 
     private static List<TeamListEntry> listOf(TeamEmissions... teams) {
         LeaderboardCalculator calculator = new LeaderboardCalculator(PERIOD, List.of(PREVIOUS, PERIOD), List.of(teams));
-        return TeamListEntry.listOf(new Dashboard(calculator.summary(), calculator.leaderboard(Map.of())));
+        return TeamListEntry.listOf(new Dashboard(calculator.summary(), calculator.leaderboard(Map.of())), CATALOG);
     }
 }
