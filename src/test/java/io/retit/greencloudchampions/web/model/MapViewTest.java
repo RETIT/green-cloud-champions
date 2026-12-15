@@ -51,9 +51,9 @@ class MapViewTest {
         MapView map = mapOf(TEAMS);
 
         assertEquals(List.of(
-                new Dot("virginia", "Virginia: us-east-1", 204.2, 104.2, 15.0),
-                new Dot("frankfurt", "Frankfurt: eu-central-1, germanywestcentral", 377.4, 79.8, 10.0),
-                new Dot("tokyo", "Tokyo: ap-northeast-1", 639.4, 108.6, MapView.MIN_RADIUS)), map.dots());
+                new Dot("virginia", "Virginia", "us-east-1", 204.2, 104.2, 15.0),
+                new Dot("frankfurt", "Frankfurt", "eu-central-1, germanywestcentral", 377.4, 79.8, 10.0),
+                new Dot("tokyo", "Tokyo", "ap-northeast-1", 639.4, 108.6, MapView.MIN_RADIUS)), map.dots());
         assertEquals("All teams", map.caption());
         assertEquals(CATALOG.baseMap().viewBox(), map.viewBox());
         assertEquals(CATALOG.baseMap().land(), map.land());

@@ -112,8 +112,8 @@ class PageResourceTest {
     void map_showsTheDefaultPeriod() {
         String html = getHtml("/map");
 
-        assertTrue(html.contains("Company CO₂e in " + format(period)), html);
-        assertTrue(html.contains("Carbon Footprint World Map"));
+        assertTrue(html.contains("Carbon Footprint World Map"), html);
+        assertTrue(html.contains("<div class=\"section-meta\">" + format(period) + "</div>"), html);
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map\" aria-current=\"page\">"));
         assertEquals(List.of(), dotsOf(html));
         assertTrue(html.contains("<p class=\"map-note\">There is no regional data for " + format(period)), html);
@@ -134,6 +134,7 @@ class PageResourceTest {
 
         // Of the 950 kg: Virginia 25%, Frankfurt 4%, Tokyo 1%, which is below the minimum size
         assertEquals(List.of("virginia 12.5", "frankfurt 5.0", "tokyo 3.0"), dotsOf(html));
+        assertTrue(html.contains("data-name=\"Frankfurt\" data-regions=\"eu-central-1\""), html);
         assertTrue(html.contains("<title>Frankfurt: eu-central-1</title>"), html);
         assertTrue(html.contains("<span class=\"map-caption\">All teams</span>"), html);
         assertFalse(html.contains("class=\"map-note\""), html);
@@ -175,7 +176,7 @@ class PageResourceTest {
 
     /** E.g. "frankfurt 5.0", the location and radius of each dot, in the order they are drawn. */
     private static List<String> dotsOf(String html) {
-        return Pattern.compile("<circle class=\"map-dot\" data-location=\"([^\"]+)\" cx=\"[^\"]+\" cy=\"[^\"]+\" r=\"([^\"]+)\">")
+        return Pattern.compile("<circle class=\"map-dot\" data-location=\"([^\"]+)\"[^>]* r=\"([^\"]+)\">")
                 .matcher(html).results()
                 .map(dot -> dot.group(1) + " " + dot.group(2))
                 .toList();
@@ -193,7 +194,8 @@ class PageResourceTest {
         assertTrue(html.contains("400 kg"), "The total, 4 × 100 kg");
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map?period=" + older + "\">"),
                 "The other view should show the same period");
-        assertTrue(getHtml("/map?period=" + older).contains("Company CO₂e in " + format(older)));
+        assertTrue(getHtml("/map?period=" + older)
+                .contains("<div class=\"section-meta\">" + format(older) + "</div>"));
     }
 
     @Test
@@ -348,7 +350,8 @@ class PageResourceTest {
                 .header("ETag", (String) null)
                 .body(containsString(message))
                 .body(containsString("href=\"/\""))
-                .body(not(containsString("Company CO₂e")));
+                .body(not(containsString("Company CO₂e")))
+                .body(not(containsString("Carbon Footprint World Map")));
     }
 
     @Test

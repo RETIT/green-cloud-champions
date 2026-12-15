@@ -1,7 +1,12 @@
+/* Capped so that the sticky map panel still fits on the screen of super-ultrawides */
+main:has(> .map-layout) {
+  max-width: 2400px;
+}
+
 .map-layout {
   display: grid;
-  /* minmax(0, …) so content can never widen the columns */
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  /* minmax(0, …) so content can never widen the map's column. The list keeps room for the team names on small desktops. */
+  grid-template-columns: minmax(0, 1fr) minmax(20em, 25%);
   gap: 1.25em;
   /* Rather than stretched to the list's height, so the map column can stick */
   align-items: start;
@@ -13,22 +18,22 @@
   }
 }
 
-/* Keeps the map in view next to a long list, unless the screen is too low for all of it */
-@media (width > 64em) and (height >= 40em) {
-  .map-column {
-    position: sticky;
-    top: calc(var(--site-header-height) + 1.25em);
-  }
-}
-
-gcc-world-map {
-  display: block;
+.map-panel {
   background: var(--retit-surface);
   border-radius: 3px;
   box-shadow: var(--retit-shadow);
   padding: 1.5em;
-  position: relative;
   overflow: hidden;
+  /* Scrolled into view below the sticky header when a team is selected */
+  scroll-margin-block: calc(var(--site-header-height) + 0.75em) 0.75em;
+}
+
+/* Keeps the map in view next to a long list, unless the screen is too low for all of it */
+@media (width > 64em) and (height >= 40em) {
+  .map-panel {
+    position: sticky;
+    top: calc(var(--site-header-height) + 1.25em);
+  }
 }
 
 .world-map {
@@ -261,6 +266,16 @@ gcc-world-map {
 
 .region-breakdown tr.other th {
   color: var(--retit-text-light);
+}
+
+/* Highlights their dot on the map */
+.region-breakdown tr[data-location]:is(:hover, :focus) {
+  background: color-mix(in srgb, var(--retit-green) 8%, var(--retit-surface));
+}
+
+.region-breakdown tr[data-location]:focus-visible {
+  outline: 2px solid var(--retit-green);
+  outline-offset: 2px;
 }
 
 .breakdown-empty {

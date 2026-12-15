@@ -50,9 +50,10 @@ public record MapView(
      * A location as drawn for all teams.
      *
      * @param location the ID, which links the dot to the selections and to the team list's rows
-     * @param title    the location's name and its regions with emissions in the period
+     * @param regions  the codes of the location's regions with emissions in the period,
+     *                 comma-separated
      */
-    public record Dot(String location, String title, double x, double y, double r) {}
+    public record Dot(String location, String name, String regions, double x, double y, double r) {}
 
     /** @param widthPercent the diameter, as a percentage of the map's width */
     public record LegendSize(String label, double widthPercent) {}
@@ -165,8 +166,7 @@ public record MapView(
 
     private static Dot dot(LocationEmissions emissions, double r) {
         Location location = emissions.location();
-        return new Dot(location.id(),
-                location.name() + ": " + String.join(", ", emissions.codes()),
+        return new Dot(location.id(), location.name(), String.join(", ", emissions.codes()),
                 Format.round(location.position().x(), 1).doubleValue(),
                 Format.round(location.position().y(), 1).doubleValue(),
                 r);

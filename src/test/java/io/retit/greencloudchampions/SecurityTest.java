@@ -123,7 +123,8 @@ class SecurityTest {
                 .header("Cache-Control", "no-store")
                 .body(containsString("Ask an administrator"))
                 .body(containsString("href=\"/logout\""))
-                .body(not(containsString("Company CO₂e")));
+                .body(not(containsString("Company CO₂e")))
+                .body(not(containsString("Carbon Footprint World Map")));
     }
 
     @ParameterizedTest

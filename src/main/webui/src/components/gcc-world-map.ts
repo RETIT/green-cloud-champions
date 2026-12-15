@@ -1,117 +1,267 @@
-import { LitElement, css, html } from "lit";
-import { customElement, state } from "lit/decorators.js";
-import { classMap } from "lit/directives/class-map.js";
-import { styleMap } from "lit/directives/style-map.js";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { customElement, property, query, state } from "lit/decorators.js";
+import type { MapSelection } from "../types.ts";
+
+/** The key of the selection shown when no entry of the list is open, see MapView. */
+const ALL_TEAMS = "all";
+/** Between the pointer and the tooltip, in px. */
+const TOOLTIP_OFFSET = 12;
 
 /**
- * Adds tooltips to the prerendered map it contains. Their contents are prerendered too,
- * as `<template>`s with the `data-rank` of their bubbles.
+ * The prerendered map of all teams and the team list next to it. Shows the team whose
+ * entry is open on the map, adds tooltips to the dots, and highlights the dot of the
+ * region that is hovered or focused in the list.
  */
 @customElement("gcc-world-map")
 export class GccWorldMap extends LitElement {
-  @state() private _visible = false;
-  @state() private _position = { left: "0", top: "0" };
-  @state() private _content: DocumentFragment | null = null;
-  private _hovered: Element | null = null;
+  /** By the `data-selection` of the list's entries. */
+  @property({ type: Object }) selections: Record<string, MapSelection> = {};
+  @state() private _selection = ALL_TEAMS;
+  @state() private _hoveredDot: SVGCircleElement | null = null;
+  /** Locations of the rows of the list. */
+  @state() private _hoveredRow?: string;
+  @state() private _focusedRow?: string;
+  @query(".tooltip") private _tooltip!: HTMLElement;
+  private _pointer = { x: 0, y: 0 };
+  /**
+   * Its first toggle event doesn't scroll the map into view: it is either queued as the
+   * entry is parsed with `open`, or closes the entry.
+   */
+  private _openOnLoad: HTMLDetailsElement | null = null;
 
   constructor() {
     super();
-    this.addEventListener("mousemove", this._onMouseMove);
-    this.addEventListener("mouseleave", this._onMouseLeave);
+    // Captured, as toggle events don't bubble
+    this.addEventListener("toggle", this._onToggle, { capture: true });
+    this.addEventListener("pointermove", this._onPointerMove);
+    this.addEventListener("pointerleave", this._onPointerLeave);
+    this.addEventListener("focusin", this._onFocusIn);
+    this.addEventListener("focusout", this._onFocusOut);
   }
 
-  private _onMouseMove(e: MouseEvent) {
-    const bubble =
-      e.target instanceof Element
-        ? e.target.closest<SVGGElement>(".team-bubble")
-        : null;
-    this._visible = bubble !== null;
-    if (!bubble) return;
+  override connectedCallback() {
+    super.connectedCallback();
+    this._openOnLoad = this._openEntry();
+    this._selection = this._openOnLoad?.dataset.selection ?? ALL_TEAMS;
+    // Replaced by the tooltip
+    this.querySelectorAll(".map-dot > title").forEach((title) => title.remove());
+    this.querySelectorAll<HTMLElement>("tr[data-location]").forEach(
+      (row) => (row.tabIndex = 0),
+    );
+  }
 
-    const rect = this.getBoundingClientRect();
-    this._position = {
-      left: `${e.clientX - rect.left + 12}px`,
-      top: `${e.clientY - rect.top + 12}px`,
-    };
-    if (bubble !== this._hovered) {
-      this._hovered = bubble;
-      const template = this.querySelector<HTMLTemplateElement>(
-        `template[data-rank="${bubble.dataset.rank}"]`,
-      );
-      this._content = template
-        ? (template.content.cloneNode(true) as DocumentFragment)
-        : null;
+  private _openEntry() {
+    return this.querySelector<HTMLDetailsElement>("details.team-entry[open]");
+  }
+
+  private _dots() {
+    return [...this.querySelectorAll<SVGCircleElement>(".map-dot")];
+  }
+
+  private _onToggle(e: Event) {
+    const entry = e.target;
+    if (!(entry instanceof HTMLDetailsElement) || !entry.matches(".team-entry"))
+      return;
+    this._selection = this._openEntry()?.dataset.selection ?? ALL_TEAMS;
+    // Their rows were in the entry that was open before
+    this._hoveredRow = this._focusedRow = undefined;
+    if (entry === this._openOnLoad) {
+      this._openOnLoad = null;
+    } else if (entry.open) {
+      this._scrollMapIntoView();
     }
   }
 
-  private _onMouseLeave() {
-    this._visible = false;
+  /** Only where the list is below the map, on narrow screens. */
+  private _scrollMapIntoView() {
+    const map = this.querySelector(".map-panel");
+    const list = this.querySelector(".team-list");
+    if (
+      map &&
+      list &&
+      list.getBoundingClientRect().top >= map.getBoundingClientRect().bottom
+    ) {
+      map.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  private _onPointerMove(e: PointerEvent) {
+    const target = e.target instanceof Element ? e.target : null;
+    this._pointer = { x: e.clientX, y: e.clientY };
+    this._hoveredDot = target?.closest<SVGCircleElement>(".map-dot") ?? null;
+    this._hoveredRow = locationOf(target);
+    this._placeTooltip();
+  }
+
+  private _onPointerLeave() {
+    this._hoveredDot = null;
+    this._hoveredRow = undefined;
+  }
+
+  private _onFocusIn(e: FocusEvent) {
+    this._focusedRow = locationOf(e.target);
+  }
+
+  private _onFocusOut() {
+    this._focusedRow = undefined;
+  }
+
+  override updated(changed: PropertyValues) {
+    if (changed.has("selections") || changed.has("_selection")) {
+      this._showSelection();
+    }
+    if (changed.has("_hoveredRow") || changed.has("_focusedRow")) {
+      this._highlight(this._hoveredRow ?? this._focusedRow);
+    }
+    // A popover in the top layer, so that the map's panel doesn't clip it
+    const tooltip = this._tooltip;
+    if (!this._hoveredValues()) {
+      if (tooltip.matches(":popover-open")) tooltip.hidePopover();
+      return;
+    }
+    if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+    this._placeTooltip();
+  }
+
+  /** Resizes the prerendered dots of all teams to the selection. */
+  private _showSelection() {
+    const selection = this.selections[this._selection];
+    if (!selection) return;
+    const dots = new Map(this._dots().map((dot) => [dot.dataset.location, dot]));
+    for (const [location, dot] of dots) {
+      const values = location ? selection.dots[location] : undefined;
+      dot.style.display = values ? "" : "none";
+      if (values) dot.setAttribute("r", String(values.r));
+    }
+    // SVG has no z-index: largest first, so that smaller dots are drawn on top
+    for (const location of Object.keys(selection.dots)) {
+      const dot = dots.get(location);
+      dot?.parentNode?.appendChild(dot);
+    }
+    const caption = this.querySelector(".map-caption");
+    if (caption) caption.textContent = selection.caption;
+  }
+
+  private _highlight(location: string | undefined) {
+    for (const dot of this._dots()) {
+      dot.classList.toggle(
+        "highlighted",
+        location !== undefined && dot.dataset.location === location,
+      );
+    }
+  }
+
+  private _hoveredValues() {
+    const location = this._hoveredDot?.dataset.location;
+    return location ? this.selections[this._selection]?.dots[location] : undefined;
+  }
+
+  /** Next to the pointer, on the side where it fits into the viewport. */
+  private _placeTooltip() {
+    const tooltip = this._tooltip;
+    if (!tooltip.matches(":popover-open")) return;
+    const { width, height } = tooltip.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const { x, y } = this._pointer;
+    const left =
+      x + TOOLTIP_OFFSET + width <= clientWidth
+        ? x + TOOLTIP_OFFSET
+        : x - TOOLTIP_OFFSET - width;
+    const top =
+      y + TOOLTIP_OFFSET + height <= clientHeight
+        ? y + TOOLTIP_OFFSET
+        : y - TOOLTIP_OFFSET - height;
+    tooltip.style.left = `${Math.max(left, 0)}px`;
+    tooltip.style.top = `${Math.max(top, 0)}px`;
   }
 
   override render() {
+    const dot = this._hoveredDot;
+    const values = this._hoveredValues();
     return html`
       <slot></slot>
-      <div
-        class="tooltip ${classMap({ hidden: !this._visible })}"
-        style="${styleMap(this._position)}"
-      >
-        ${this._content}
+      <div class="tooltip" popover="manual">
+        ${
+          dot && values
+            ? html`<div class="name">${dot.dataset.name}</div>
+                <code>${dot.dataset.regions}</code>
+                <dl>
+                  <dt>CO₂e</dt>
+                  <dd>${values.co2}</dd>
+                  <dt>Share</dt>
+                  <dd>${values.share}</dd>
+                </dl>
+                <dl class="providers">
+                  ${values.providers.map(
+                    (provider) =>
+                      html`<dt>${provider.name}</dt>
+                        <dd>${provider.total}</dd>`,
+                  )}
+                </dl>`
+            : nothing
+        }
       </div>
     `;
   }
 
-  /** The map is styled by map.css. */
+  /** The map and the list are styled by map.css. */
   static override styles = css`
     .tooltip {
-      position: absolute;
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      /* Rather than narrower near the viewport's edge, so it can be measured */
+      width: max-content;
+      max-width: 22em;
+      pointer-events: none;
       background: var(--retit-surface);
+      color: var(--retit-text);
       border: 1px solid var(--retit-border);
       border-radius: 3px;
-      padding: 0.7em 1em;
-      pointer-events: none;
-      font-size: 0.8em;
-      min-width: 160px;
-      transition: opacity 0.15s;
-      z-index: 10;
       box-shadow: var(--retit-shadow-raised);
+      padding: 0.6em 0.8em;
+      font-size: 0.8rem;
+      line-height: 1.4;
     }
 
-    .tooltip.hidden {
-      opacity: 0;
-    }
-
-    .tooltip-name {
+    .name {
       font-weight: 600;
-      color: var(--retit-text);
-      margin-bottom: 0.35em;
-      font-size: 0.95em;
     }
 
-    .tooltip-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.75em;
+    code {
       color: var(--retit-text-light);
-      font-weight: 400;
-      margin-top: 0.15em;
-      font-size: 0.9em;
     }
 
-    .tooltip-achievements {
-      justify-content: flex-start;
-      gap: 0.25em;
-      margin-top: 0.3em;
+    dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      column-gap: 1.5em;
+      margin: 0.4em 0 0;
     }
 
-    .tooltip-row span:last-child {
+    dt {
+      color: var(--retit-text-light);
+    }
+
+    dd {
+      margin: 0;
+      text-align: right;
       font-weight: 600;
-      color: var(--retit-green-dark);
+      font-variant-numeric: tabular-nums;
     }
 
-    .tooltip-row span.negative {
-      color: var(--retit-red);
+    .providers {
+      padding-top: 0.4em;
+      border-top: 1px solid var(--retit-border);
     }
   `;
+}
+
+/** Of the list's row the target is in. */
+function locationOf(target: EventTarget | null) {
+  return target instanceof Element
+    ? target.closest<HTMLElement>("tr[data-location]")?.dataset.location
+    : undefined;
 }
 
 declare global {
