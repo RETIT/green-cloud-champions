@@ -10,6 +10,12 @@
   --site-header-height: 3.25em;
 }
 
+@media (width <= 48em) {
+  :root:has(.site-nav) {
+    --site-header-height: 6em;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
@@ -179,6 +185,66 @@ body {
 .logout:hover,
 .logout:focus-visible {
   background-color: var(--retit-on-dark-fill);
+}
+
+@media (width <= 64em) {
+  .site-header {
+    column-gap: 1em;
+  }
+
+  .logo-text {
+    display: none;
+  }
+}
+
+/* The nav moves to a second row */
+@media (width <= 48em) {
+  .site-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    line-height: 1;
+    padding: 0 1em;
+  }
+
+  .site-nav {
+    grid-area: 2 / 1 / auto / -1;
+    height: auto;
+    gap: 0.5em;
+  }
+
+  .nav-link {
+    flex: 1;
+    height: 2.6em;
+    line-height: 2.6em;
+    padding: 0 0.5em;
+    text-align: center;
+  }
+
+  .header-end {
+    grid-column: 2;
+    max-width: 100%;
+    gap: 0.75em;
+  }
+
+  .period-form,
+  .period-form select {
+    min-width: 0;
+  }
+
+  /* Only visually hidden, as it names the select */
+  .period-form label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .period-form select,
+  .logout {
+    height: 2.5em;
+  }
+
+  .logout {
+    display: flex;
+    align-items: center;
+  }
 }
 
 /* Hero */
