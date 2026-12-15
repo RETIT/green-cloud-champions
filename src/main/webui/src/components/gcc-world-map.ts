@@ -34,6 +34,8 @@ export class GccWorldMap extends LitElement {
     // Captured, as toggle events don't bubble
     this.addEventListener("toggle", this._onToggle, { capture: true });
     this.addEventListener("pointermove", this._onPointerMove);
+    // A tap doesn't move the pointer, and its click follows the pointerleave
+    this.addEventListener("click", this._onPointerMove);
     this.addEventListener("pointerleave", this._onPointerLeave);
     this.addEventListener("focusin", this._onFocusIn);
     this.addEventListener("focusout", this._onFocusOut);
@@ -48,6 +50,12 @@ export class GccWorldMap extends LitElement {
     this.querySelectorAll<HTMLElement>("tr[data-location]").forEach(
       (row) => (row.tabIndex = 0),
     );
+    document.addEventListener("pointerdown", this._onDocumentPointerDown);
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    document.removeEventListener("pointerdown", this._onDocumentPointerDown);
   }
 
   private _openEntry() {
@@ -85,7 +93,7 @@ export class GccWorldMap extends LitElement {
     }
   }
 
-  private _onPointerMove(e: PointerEvent) {
+  private _onPointerMove(e: MouseEvent) {
     const target = e.target instanceof Element ? e.target : null;
     this._pointer = { x: e.clientX, y: e.clientY };
     this._hoveredDot = target?.closest<SVGCircleElement>(".map-dot") ?? null;
@@ -97,6 +105,13 @@ export class GccWorldMap extends LitElement {
     this._hoveredDot = null;
     this._hoveredRow = undefined;
   }
+
+  /** Closes the tooltip of a tapped dot, which no pointerleave follows. */
+  private _onDocumentPointerDown = (e: PointerEvent) => {
+    if (!(e.target instanceof Node && this.contains(e.target))) {
+      this._onPointerLeave();
+    }
+  };
 
   private _onFocusIn(e: FocusEvent) {
     this._focusedRow = locationOf(e.target);
