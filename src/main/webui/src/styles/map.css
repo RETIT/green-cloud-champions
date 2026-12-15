@@ -37,7 +37,6 @@ main:has(> .map-layout) {
 }
 
 .world-map {
-  margin: 0;
   /* For the legend's sizes, which are relative to the map's width */
   container-type: inline-size;
 }
@@ -107,7 +106,6 @@ main:has(> .map-layout) {
   /* As large as a dot of the share on the map */
   width: calc(var(--width) * 1cqi);
   aspect-ratio: 1;
-  box-sizing: border-box;
   border-radius: 50%;
   background: color-mix(in srgb, var(--retit-map-dot) 35%, transparent);
   border: 1px solid var(--retit-map-dot);
@@ -163,12 +161,7 @@ main:has(> .map-layout) {
   outline-offset: -2px;
 }
 
-.team-entry .rank-badge {
-  grid-area: rank;
-}
-
 .team-entry .team-icon {
-  grid-area: icon;
   font-size: 1.3em;
   /* The same for every emoji, so the names line up */
   width: 1.25em;
@@ -208,10 +201,6 @@ main:has(> .map-layout) {
 .entry-metrics .reduction {
   display: block;
   font-size: 0.75em;
-}
-
-.team-entry .chevron {
-  grid-area: chevron;
 }
 
 .team-entry[open] .chevron {
