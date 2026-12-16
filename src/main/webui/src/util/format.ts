@@ -13,6 +13,7 @@ function formatNumber(value: number, digits: number): string {
 
 export function formatCo2(kg: number | undefined): string {
   if (kg === undefined) return EMPTY;
+  if (kg > 0 && kg < 0.05) return "< 0.1 kg";
   if (Math.abs(kg) >= 999.5) return `${formatNumber(kg / 1_000, 2)} t`;
   if (Math.abs(kg) < 9.95) return `${formatNumber(kg, 1)} kg`;
   return `${formatNumber(kg, 0)} kg`;
