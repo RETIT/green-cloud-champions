@@ -25,6 +25,8 @@ export interface SparklinePoint {
 /** What the map shows for an entry of the team list, with its texts preformatted. */
 export interface MapSelection {
   caption: string;
+  /** How much of the emissions has no location and why, missing if all have one. */
+  notShown?: string;
   /** By location ID, largest first, without the locations without emissions. */
   dots: Record<string, MapDot>;
 }

@@ -137,6 +137,8 @@ class PageResourceTest {
         assertTrue(html.contains("data-name=\"Frankfurt\""), html);
         assertTrue(html.contains("<title>Frankfurt: eu-central-1</title>"), html);
         assertTrue(html.contains("<span class=\"map-caption\">All teams</span>"), html);
+        assertTrue(html.contains("<span class=\"map-not-shown\">665 kg (70.0%) not shown: "
+                + "global or region unknown</span>"), html);
         assertFalse(html.contains("class=\"map-note\""), html);
     }
 

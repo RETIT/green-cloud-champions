@@ -82,8 +82,19 @@ main:has(> .map-layout) {
   margin-top: 1em;
 }
 
+.map-selection {
+  /* Wraps its text rather than the legend, so that the layout is the same for every selection */
+  flex: 1 1 8em;
+}
+
 .map-caption {
   font-weight: 600;
+}
+
+.map-not-shown {
+  display: block;
+  font-size: 0.8em;
+  color: var(--retit-text-light);
 }
 
 .map-legend {

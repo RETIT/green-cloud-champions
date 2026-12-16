@@ -184,6 +184,8 @@ export class GccWorldMap extends LitElement {
     }
     const caption = this.querySelector(".map-caption");
     if (caption) caption.textContent = selection.caption;
+    const notShown = this.querySelector(".map-not-shown");
+    if (notShown) notShown.textContent = selection.notShown ?? "";
   }
 
   private _highlight(location: string | undefined) {

@@ -14,7 +14,10 @@
         {/for}
       </svg>
       <figcaption>
-        <span class="map-caption">{map.caption}</span>
+        <span class="map-selection">
+          <span class="map-caption">{map.caption}</span>
+          <span class="map-not-shown">{map.notShown ?: ''}</span>
+        </span>
         <span class="map-legend">
           <span>Share of emissions</span>
           {#for size in map.legend}

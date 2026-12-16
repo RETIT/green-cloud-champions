@@ -30,14 +30,15 @@ import java.util.stream.Collectors;
  * @param viewBox    of the {@link BaseMap}
  * @param land       the {@link BaseMap}'s path
  * @param dots       of all teams, largest first, so that smaller dots are drawn on top
+ * @param notShown   see {@link Selection}, of all teams
  * @param legend     reference sizes, the same for every selection
  * @param selections as JSON for the script: a {@link Selection} for all teams and for each
  *                   team, by {@link TeamListEntry#selection()}
  * @param note       why the map has no dots although there are emissions, null otherwise
  */
 public record MapView(
-        String viewBox, String land, List<Dot> dots, String caption, List<LegendSize> legend,
-        String selections, String note
+        String viewBox, String land, List<Dot> dots, String caption, String notShown,
+        List<LegendSize> legend, String selections, String note
 ) {
 
     static final double MIN_RADIUS = 3;
@@ -62,9 +63,10 @@ public record MapView(
     /**
      * What the map shows for an entry of the team list.
      *
-     * @param dots by location ID, largest first, without the locations without emissions
+     * @param notShown how much of the emissions has no location and why, null if all have one
+     * @param dots     by location ID, largest first, without the locations without emissions
      */
-    public record Selection(String caption, Map<String, DotValues> dots) {}
+    public record Selection(String caption, String notShown, Map<String, DotValues> dots) {}
 
     /**
      * @param regions   the codes of the location's regions with emissions in the selection,
@@ -103,13 +105,14 @@ public record MapView(
         BaseMap baseMap = catalog.baseMap();
         CompanySummary summary = dashboard.summary();
         List<LocationEmissions> allTeams = byLocation(summary.regions(), catalog);
-        Selection allTeamsSelection = selection(TeamListEntry.ALL_TEAMS, summary.totalCo2Kg(), allTeams);
+        Selection allTeamsSelection = selection(TeamListEntry.ALL_TEAMS, summary.totalCo2Kg(),
+                summary.regions(), catalog);
 
         Map<String, Selection> selections = new LinkedHashMap<>();
         selections.put(ALL_TEAMS_KEY, allTeamsSelection);
         for (RankedTeam team : dashboard.leaderboard().teams()) {
             selections.put(selectionOf(team.team().id()), selection(team.team().name(),
-                    team.emissions().totalCo2Kg(), byLocation(team.regions(), catalog)));
+                    team.emissions().totalCo2Kg(), team.regions(), catalog));
         }
 
         List<Dot> dots = allTeams.stream()
@@ -117,7 +120,7 @@ public record MapView(
                 .map(emissions -> dot(emissions, allTeamsSelection.dots().get(emissions.location().id()).r()))
                 .toList();
         return new MapView(baseMap.viewBox(), baseMap.land(), dots, TeamListEntry.ALL_TEAMS,
-                legend(baseMap), Json.write(selections), noteOf(summary));
+                allTeamsSelection.notShown(), legend(baseMap), Json.write(selections), noteOf(summary));
     }
 
     /**
@@ -154,16 +157,36 @@ public record MapView(
                 .toList();
     }
 
-    private static Selection selection(String caption, Double totalCo2Kg, List<LocationEmissions> locations) {
+    private static Selection selection(String caption, Double totalCo2Kg, EmissionsByRegion regions,
+                                       RegionCatalog catalog) {
+        if (totalCo2Kg == null || totalCo2Kg <= 0) {
+            return new Selection(caption, null, Map.of());
+        }
         Map<String, DotValues> dots = new LinkedHashMap<>();
-        if (totalCo2Kg != null && totalCo2Kg > 0) {
-            for (LocationEmissions emissions : locations) {
-                double share = emissions.co2Kg() / totalCo2Kg;
-                dots.put(emissions.location().id(), new DotValues(radius(share), emissions.codes(),
-                        Format.co2(emissions.co2Kg()), Format.share(share * 100), providersOf(emissions)));
+        for (LocationEmissions emissions : byLocation(regions, catalog)) {
+            double share = emissions.co2Kg() / totalCo2Kg;
+            dots.put(emissions.location().id(), new DotValues(radius(share), emissions.codes(),
+                    Format.co2(emissions.co2Kg()), Format.share(share * 100), providersOf(emissions)));
+        }
+        return new Selection(caption, notShown(totalCo2Kg, regions, catalog), dots);
+    }
+
+    private static String notShown(double totalCo2Kg, EmissionsByRegion emissions, RegionCatalog catalog) {
+        double global = 0;
+        double unknown = emissions.unknownCo2Kg().values().stream().mapToDouble(Double::doubleValue).sum();
+        for (Region region : emissions.regions()) {
+            if (region.isGlobal()) {
+                global += region.co2Kg();
+            } else if (catalog.locationOf(region.provider(), region.code()).isEmpty()) {
+                unknown += region.co2Kg();
             }
         }
-        return new Selection(caption, dots);
+        double co2Kg = global + unknown;
+        if (co2Kg <= 0) {
+            return null;
+        }
+        String reason = unknown <= 0 ? "global" : global <= 0 ? "region unknown" : "global or region unknown";
+        return Format.co2(co2Kg) + " (" + Format.share(co2Kg / totalCo2Kg * 100) + ") not shown: " + reason;
     }
 
     private static List<ProviderTotal> providersOf(LocationEmissions emissions) {

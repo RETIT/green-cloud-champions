@@ -20,6 +20,7 @@ import java.util.Map;
 import static io.retit.greencloudchampions.team.CloudProvider.AWS;
 import static io.retit.greencloudchampions.team.CloudProvider.AZURE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class MapViewTest {
@@ -94,6 +95,33 @@ class MapViewTest {
         assertEquals("eu-central-1, germanywestcentral", frankfurtRegions(selections, "all"));
         assertEquals("eu-central-1", frankfurtRegions(selections, "11"));
         assertEquals("germanywestcentral", frankfurtRegions(selections, "12"));
+    }
+
+    @Test
+    void notShown_isWhatHasNoLocation() throws Exception {
+        MapView map = mapOf(TEAMS);
+        JsonNode selections = MAPPER.readTree(map.selections());
+
+        assertEquals("188 kg (47.0%) not shown: global or region unknown", map.notShown());
+        assertEquals(map.notShown(), selections.get("all").get("notShown").asText());
+        assertEquals("36 kg (36.0%) not shown: global or region unknown", selections.get("11").get("notShown").asText());
+        assertEquals("152 kg (50.7%) not shown: region unknown", selections.get("12").get("notShown").asText());
+        assertFalse(selections.get("13").has("notShown"), "Gamma has no data");
+    }
+
+    @Test
+    void notShown_ofOnlyGlobalEmissions() {
+        assertEquals("5.0 kg (10.0%) not shown: global", mapOf(List.of(new TeamEmissions(ALPHA,
+                Map.of(PERIOD, Emissions.ofProviders(50.0, null, null)), List.of(
+                        new Region(AWS, "eu-central-1", 45.0),
+                        new Region(AWS, "global", 5.0))))).notShown());
+    }
+
+    @Test
+    void notShown_isMissingWhenAllEmissionsHaveALocation() {
+        assertNull(mapOf(List.of(new TeamEmissions(ALPHA,
+                Map.of(PERIOD, Emissions.ofProviders(50.0, null, null)),
+                List.of(new Region(AWS, "eu-central-1", 50.0))))).notShown());
     }
 
     @Test
