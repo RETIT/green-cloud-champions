@@ -30,9 +30,9 @@ class MapViewTest {
     private static final String PERIOD = "2026-08";
     private static final String PREVIOUS = "2026-07";
 
-    private static final TeamInfo ALPHA = new TeamInfo(1L, "Alpha", "#4CAF50", "🌱");
-    private static final TeamInfo BETA = new TeamInfo(2L, "Beta", "#3b8ecf", null);
-    private static final TeamInfo GAMMA = new TeamInfo(3L, "Gamma", "#e09c1a", "⚡");
+    private static final TeamInfo ALPHA = new TeamInfo(11L, "Alpha", "#4CAF50", "🌱");
+    private static final TeamInfo BETA = new TeamInfo(12L, "Beta", "#3b8ecf", null);
+    private static final TeamInfo GAMMA = new TeamInfo(13L, "Gamma", "#e09c1a", "⚡");
 
     /** 400 kg in all: Virginia 36%, Frankfurt 16%, Tokyo 1%, and the rest without a location. */
     private static final List<TeamEmissions> TEAMS = List.of(
@@ -64,22 +64,36 @@ class MapViewTest {
     void selections_haveTheValuesOfAllTeamsAndOfEachTeam() throws Exception {
         JsonNode selections = MAPPER.readTree(mapOf(TEAMS).selections());
 
-        assertEquals(List.of("all", "1", "2", "3"), fieldNames(selections));
+        assertEquals(List.of("all", "11", "12", "13"), fieldNames(selections));
         JsonNode all = selections.get("all");
         assertEquals("All teams", all.get("caption").asText());
         assertEquals(List.of("virginia", "frankfurt", "tokyo"), fieldNames(all.get("dots")));
         assertEquals(15.0, all.get("dots").get("virginia").get("r").asDouble());
 
-        JsonNode alpha = selections.get("1");
+        JsonNode alpha = selections.get("11");
         assertEquals("Alpha", alpha.get("caption").asText());
         assertEquals(MAPPER.readTree("""
-                {"frankfurt": {"r": 20.0, "co2": "64 kg", "share": "64.0%", "providers": [
+                {"frankfurt": {"r": 20.0, "regions": "eu-central-1, germanywestcentral",
+                    "co2": "64 kg", "share": "64.0%", "providers": [
                     {"name": "AWS", "total": "34 kg"}, {"name": "Azure", "total": "30 kg"}]}}
                 """), alpha.get("dots"));
 
-        assertEquals("Beta", selections.get("2").get("caption").asText());
-        assertEquals(List.of("virginia", "tokyo"), fieldNames(selections.get("2").get("dots")));
-        assertEquals(MAPPER.readTree("{}"), selections.get("3").get("dots"), "Gamma has no data");
+        assertEquals("Beta", selections.get("12").get("caption").asText());
+        assertEquals(List.of("virginia", "tokyo"), fieldNames(selections.get("12").get("dots")));
+        assertEquals(MAPPER.readTree("{}"), selections.get("13").get("dots"), "Gamma has no data");
+    }
+
+    @Test
+    void selections_haveOnlyTheRegionsOfTheirTeam() throws Exception {
+        JsonNode selections = MAPPER.readTree(mapOf(List.of(
+                new TeamEmissions(ALPHA, Map.of(PERIOD, Emissions.ofProviders(50.0, null, null)),
+                        List.of(new Region(AWS, "eu-central-1", 50.0))),
+                new TeamEmissions(BETA, Map.of(PERIOD, Emissions.ofProviders(null, 50.0, null)),
+                        List.of(new Region(AZURE, "germanywestcentral", 50.0))))).selections());
+
+        assertEquals("eu-central-1, germanywestcentral", frankfurtRegions(selections, "all"));
+        assertEquals("eu-central-1", frankfurtRegions(selections, "11"));
+        assertEquals("germanywestcentral", frankfurtRegions(selections, "12"));
     }
 
     @Test
@@ -117,6 +131,10 @@ class MapViewTest {
     private static MapView mapOf(List<TeamEmissions> teams) {
         LeaderboardCalculator calculator = new LeaderboardCalculator(PERIOD, List.of(PREVIOUS, PERIOD), teams);
         return MapView.of(new Dashboard(calculator.summary(), calculator.leaderboard(Map.of())), CATALOG);
+    }
+
+    private static String frankfurtRegions(JsonNode selections, String selection) {
+        return selections.get(selection).get("dots").get("frankfurt").get("regions").asText();
     }
 
     private static List<String> fieldNames(JsonNode node) {

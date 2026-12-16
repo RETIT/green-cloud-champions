@@ -29,9 +29,9 @@ class TeamListEntryTest {
     private static final String PERIOD = "2026-08";
     private static final String PREVIOUS = "2026-07";
 
-    private static final TeamInfo ALPHA = new TeamInfo(1L, "Alpha", "#4CAF50", "🌱");
-    private static final TeamInfo BETA = new TeamInfo(2L, "Beta", "#3b8ecf", null);
-    private static final TeamInfo GAMMA = new TeamInfo(3L, "Gamma", "#e09c1a", "⚡");
+    private static final TeamInfo ALPHA = new TeamInfo(11L, "Alpha", "#4CAF50", "🌱");
+    private static final TeamInfo BETA = new TeamInfo(12L, "Beta", "#3b8ecf", null);
+    private static final TeamInfo GAMMA = new TeamInfo(13L, "Gamma", "#e09c1a", "⚡");
 
     @Test
     void team_showsItsEmissionsByRegion() {
@@ -57,8 +57,7 @@ class TeamListEntryTest {
                 new RegionRow(null, "Global (not region-specific)", "AWS", "25 kg", null),
                 new RegionRow(null, "Region unknown", "AWS, Azure", "35 kg", null)), alpha.regions());
         assertTrue(alpha.hasData());
-        assertFalse(alpha.open());
-        assertEquals("1", alpha.selection());
+        assertEquals("11", alpha.selection(), "The team's ID, not its rank");
     }
 
     @Test
@@ -74,8 +73,6 @@ class TeamListEntryTest {
 
         assertEquals(List.of("All teams", "Beta", "Alpha", "Gamma"),
                 entries.stream().map(TeamListEntry::name).toList());
-        assertEquals(List.of(true, false, false, false),
-                entries.stream().map(TeamListEntry::open).toList(), "Only all teams should be open");
 
         TeamListEntry all = entries.getFirst();
         assertNull(all.rank());

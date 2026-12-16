@@ -134,7 +134,7 @@ class PageResourceTest {
 
         // Of the 950 kg: Virginia 25%, Frankfurt 4%, Tokyo 1%, which is below the minimum size
         assertEquals(List.of("virginia 12.5", "frankfurt 5.0", "tokyo 3.0"), dotsOf(html));
-        assertTrue(html.contains("data-name=\"Frankfurt\" data-regions=\"eu-central-1\""), html);
+        assertTrue(html.contains("data-name=\"Frankfurt\""), html);
         assertTrue(html.contains("<title>Frankfurt: eu-central-1</title>"), html);
         assertTrue(html.contains("<span class=\"map-caption\">All teams</span>"), html);
         assertFalse(html.contains("class=\"map-note\""), html);
@@ -154,9 +154,11 @@ class PageResourceTest {
                 .matcher(getHtml("/map")).results().toList();
 
         assertEquals(5, entries.size(), "All teams, then the 4 teams");
-        assertEquals(List.of("all", "1", "2", "3", "4"), entries.stream().map(entry -> entry.group(1)).toList());
-        assertEquals(List.of(true, false, false, false, false),
-                entries.stream().map(entry -> entry.group(2) != null).toList(), "Only all teams should be open");
+        List<String> selections = entries.stream().map(entry -> entry.group(1)).toList();
+        assertEquals("all", selections.getFirst());
+        assertEquals(teamId("Team Alpha"), selections.get(1));
+        assertEquals(5, Set.copyOf(selections).size(), "One of its own for each entry: " + selections);
+        assertTrue(entries.stream().allMatch(entry -> entry.group(2) == null), "None should be open");
         String all = entries.get(0).group(3);
         assertTrue(all.contains("<span class=\"team-name\">All teams</span>"), all);
         assertTrue(all.contains("<span class=\"entry-total\">950 kg</span>"), all);
@@ -407,6 +409,11 @@ class PageResourceTest {
         getHtml("/demo/map");
 
         assertEquals(before, counts());
+    }
+
+    private static String teamId(String name) {
+        return QuarkusTransaction.requiringNew().call(() ->
+                Team.<Team>find("name", name).firstResult().id.toString());
     }
 
     private static List<Long> counts() {

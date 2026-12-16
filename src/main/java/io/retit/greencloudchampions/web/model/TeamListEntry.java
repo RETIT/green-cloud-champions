@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 /**
  * An entry of the team list next to the map: all teams together, or one team.
  *
- * @param rank      null for all teams
+ * @param teamId    null for all teams, like the rank
  * @param providers those with data
  * @param regions   the breakdown: the regions, largest first, then the global emissions and
  *                  those without a known region, which include the regions missing from the
@@ -31,8 +31,8 @@ import java.util.stream.Collectors;
  * @param hasData   whether there is data for the period
  */
 public record TeamListEntry(
-        Integer rank, String rankClass, String name, String icon, String total, TeamCard.Reduction reduction,
-        List<ProviderTotal> providers, List<RegionRow> regions, boolean hasData
+        Long teamId, Integer rank, String rankClass, String name, String icon, String total,
+        TeamCard.Reduction reduction, List<ProviderTotal> providers, List<RegionRow> regions, boolean hasData
 ) {
 
     static final String ALL_TEAMS = "All teams";
@@ -68,7 +68,7 @@ public record TeamListEntry(
                 .map(RankedTeam::emissions)
                 .toList();
         boolean hasData = emissions.stream().anyMatch(team -> team.totalCo2Kg() != null);
-        return new TeamListEntry(null, "", ALL_TEAMS, ALL_TEAMS_ICON,
+        return new TeamListEntry(null, null, "", ALL_TEAMS, ALL_TEAMS_ICON,
                 Format.co2(hasData ? summary.totalCo2Kg() : null),
                 TeamCard.Reduction.of(summary.reductionPercent()),
                 providersOf(emissions),
@@ -78,7 +78,7 @@ public record TeamListEntry(
 
     static TeamListEntry of(RankedTeam ranked, RegionCatalog catalog) {
         TeamInfo team = ranked.team();
-        return new TeamListEntry(ranked.rank(), TeamCard.rankClass(ranked.rank()),
+        return new TeamListEntry(team.id(), ranked.rank(), TeamCard.rankClass(ranked.rank()),
                 team.name(), TeamCard.iconOf(team),
                 Format.co2(ranked.emissions().totalCo2Kg()),
                 TeamCard.Reduction.of(ranked.reductionPercent()),
@@ -87,14 +87,9 @@ public record TeamListEntry(
                 ranked.emissions().totalCo2Kg() != null);
     }
 
-    /** Whether the entry is open when the page is loaded, only that of all teams. */
-    public boolean open() {
-        return rank == null;
-    }
-
     /** The key of what the map shows for this entry, see {@link MapView#selections()}. */
     public String selection() {
-        return MapView.selectionOf(rank);
+        return MapView.selectionOf(teamId);
     }
 
     private static List<ProviderTotal> providersOf(List<Emissions> emissions) {

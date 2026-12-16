@@ -32,6 +32,8 @@ export interface MapSelection {
 /** A location's emissions in a selection. */
 export interface MapDot {
   r: number;
+  /** The codes of the regions with emissions in the selection. */
+  regions: string;
   co2: string;
   /** Of the selection's total. */
   share: string;

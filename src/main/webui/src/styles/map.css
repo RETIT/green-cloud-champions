@@ -134,6 +134,11 @@ main:has(> .map-layout) {
   box-shadow: inset 3px 0 var(--retit-green);
 }
 
+/* All teams, which the map shows when no entry is open */
+.team-list:not(:has(> .team-entry[open])) > .team-entry:first-child > summary {
+  box-shadow: inset 3px 0 var(--retit-green);
+}
+
 .team-entry summary {
   display: grid;
   grid-template-columns: calc(2.2em + 2px) auto minmax(0, 1fr) auto auto;

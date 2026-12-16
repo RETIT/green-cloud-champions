@@ -10,7 +10,7 @@
       <svg viewBox="{map.viewBox}" role="img" aria-label="World map of the emissions by location">
         <path class="land" d="{map.land}"/>
         {#for dot in map.dots}
-        <circle class="map-dot" data-location="{dot.location}" data-name="{dot.name}" data-regions="{dot.regions}" cx="{dot.x}" cy="{dot.y}" r="{dot.r}"><title>{dot.name}: {dot.regions}</title></circle>
+        <circle class="map-dot" data-location="{dot.location}" data-name="{dot.name}" cx="{dot.x}" cy="{dot.y}" r="{dot.r}"><title>{dot.name}: {dot.regions}</title></circle>
         {/for}
       </svg>
       <figcaption>
@@ -30,7 +30,7 @@
 
   <div class="team-list">
     {#for entry in teams}
-    <details class="team-entry {entry.rankClass}" name="map-team" data-selection="{entry.selection}"{#if entry.open} open{/if}>
+    <details class="team-entry {entry.rankClass}" name="map-team" data-selection="{entry.selection}">
       <summary>
         {#if entry.rank}
         <span class="rank-badge">{entry.rank}</span>

@@ -6,11 +6,14 @@ import type { MapSelection } from "../types.ts";
 const ALL_TEAMS = "all";
 /** Between the pointer and the tooltip, in px. */
 const TOOLTIP_OFFSET = 12;
+/** In the session storage. Per page, as the demo's team IDs are also those of real teams. */
+const SELECTION_KEY = `gcc-map-selection:${window.location.pathname}`;
 
 /**
  * The prerendered map of all teams and the team list next to it. Shows the team whose
  * entry is open on the map, adds tooltips to the dots, and highlights the dot of the
- * region that is hovered or focused in the list.
+ * region that is hovered or focused in the list. The selected team is kept when the page
+ * is reloaded or shows another period.
  */
 @customElement("gcc-world-map")
 export class GccWorldMap extends LitElement {
@@ -24,8 +27,8 @@ export class GccWorldMap extends LitElement {
   @query(".tooltip") private _tooltip!: HTMLElement;
   private _pointer = { x: 0, y: 0 };
   /**
-   * Its first toggle event doesn't scroll the map into view: it is either queued as the
-   * entry is parsed with `open`, or closes the entry.
+   * Its first toggle event doesn't scroll the map into view: it either comes from
+   * `_restoreSelection`, or closes an entry opened before this script was loaded.
    */
   private _openOnLoad: HTMLDetailsElement | null = null;
 
@@ -43,6 +46,7 @@ export class GccWorldMap extends LitElement {
 
   override connectedCallback() {
     super.connectedCallback();
+    this._restoreSelection();
     this._openOnLoad = this._openEntry();
     this._selection = this._openOnLoad?.dataset.selection ?? ALL_TEAMS;
     // Replaced by the tooltip
@@ -51,12 +55,36 @@ export class GccWorldMap extends LitElement {
       (row) => (row.tabIndex = 0),
     );
     document.addEventListener("pointerdown", this._onDocumentPointerDown);
+    window.addEventListener("pageshow", this._onPageShow);
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this._onDocumentPointerDown);
+    window.removeEventListener("pageshow", this._onPageShow);
   }
+
+  /** Not for all teams, as their selection is also stored when no entry is open. */
+  private _restoreSelection() {
+    const stored = storedSelection();
+    if (stored === ALL_TEAMS) return;
+    const entries = this.querySelectorAll<HTMLDetailsElement>(".team-entry");
+    const entry = [...entries].find((e) => e.dataset.selection === stored);
+    if (entry) entry.open = true;
+  }
+
+  private _storeSelection() {
+    try {
+      sessionStorage.setItem(SELECTION_KEY, this._selection);
+    } catch {
+      // The browser denies access to the storage, so the selection isn't kept
+    }
+  }
+
+  /** The back button may restore the page with another selection than the one stored since. */
+  private _onPageShow = (e: PageTransitionEvent) => {
+    if (e.persisted) this._storeSelection();
+  };
 
   private _openEntry() {
     return this.querySelector<HTMLDetailsElement>("details.team-entry[open]");
@@ -71,6 +99,7 @@ export class GccWorldMap extends LitElement {
     if (!(entry instanceof HTMLDetailsElement) || !entry.matches(".team-entry"))
       return;
     this._selection = this._openEntry()?.dataset.selection ?? ALL_TEAMS;
+    this._storeSelection();
     // Their rows were in the entry that was open before
     this._hoveredRow = this._focusedRow = undefined;
     if (entry === this._openOnLoad) {
@@ -199,7 +228,7 @@ export class GccWorldMap extends LitElement {
         ${
           dot && values
             ? html`<div class="name">${dot.dataset.name}</div>
-                <code>${dot.dataset.regions}</code>
+                <code>${values.regions}</code>
                 <dl>
                   <dt>CO₂e</dt>
                   <dd>${values.co2}</dd>
@@ -270,6 +299,15 @@ export class GccWorldMap extends LitElement {
       border-top: 1px solid var(--retit-border);
     }
   `;
+}
+
+/** Null as well if the browser denies access to the storage. */
+function storedSelection() {
+  try {
+    return sessionStorage.getItem(SELECTION_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** Of the list's row the target is in. */

@@ -19,6 +19,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The world map, with a dot for each location with emissions. A dot's area is proportional
@@ -66,10 +67,12 @@ public record MapView(
     public record Selection(String caption, Map<String, DotValues> dots) {}
 
     /**
+     * @param regions   the codes of the location's regions with emissions in the selection,
+     *                  comma-separated
      * @param share     of the selection's total
      * @param providers the location's emissions by provider
      */
-    public record DotValues(double r, String co2, String share, List<ProviderTotal> providers) {}
+    public record DotValues(double r, String regions, String co2, String share, List<ProviderTotal> providers) {}
 
     /** The regions of a location with emissions in the period. */
     private record LocationEmissions(Location location, List<Region> regions) {
@@ -88,11 +91,11 @@ public record MapView(
             return byProvider;
         }
 
-        List<String> codes() {
+        String codes() {
             return regions.stream()
                     .sorted(Comparator.comparing(Region::provider).thenComparing(Region::code))
                     .map(Region::code)
-                    .toList();
+                    .collect(Collectors.joining(", "));
         }
     }
 
@@ -105,8 +108,8 @@ public record MapView(
         Map<String, Selection> selections = new LinkedHashMap<>();
         selections.put(ALL_TEAMS_KEY, allTeamsSelection);
         for (RankedTeam team : dashboard.leaderboard().teams()) {
-            selections.put(selectionOf(team.rank()), selection(team.team().name(), team.emissions().totalCo2Kg(),
-                    byLocation(team.regions(), catalog)));
+            selections.put(selectionOf(team.team().id()), selection(team.team().name(),
+                    team.emissions().totalCo2Kg(), byLocation(team.regions(), catalog)));
         }
 
         List<Dot> dots = allTeams.stream()
@@ -117,9 +120,14 @@ public record MapView(
                 legend(baseMap), Json.write(selections), noteOf(summary));
     }
 
-    /** The key of all teams, or of the team with the rank, in {@link #selections}. */
-    static String selectionOf(Integer rank) {
-        return rank == null ? ALL_TEAMS_KEY : rank.toString();
+    /**
+     * The key in {@link #selections}. The same in every period, as the script keeps the
+     * selected team when the period changes.
+     *
+     * @param teamId null for all teams
+     */
+    static String selectionOf(Long teamId) {
+        return teamId == null ? ALL_TEAMS_KEY : teamId.toString();
     }
 
     /**
@@ -151,8 +159,8 @@ public record MapView(
         if (totalCo2Kg != null && totalCo2Kg > 0) {
             for (LocationEmissions emissions : locations) {
                 double share = emissions.co2Kg() / totalCo2Kg;
-                dots.put(emissions.location().id(), new DotValues(radius(share), Format.co2(emissions.co2Kg()),
-                        Format.share(share * 100), providersOf(emissions)));
+                dots.put(emissions.location().id(), new DotValues(radius(share), emissions.codes(),
+                        Format.co2(emissions.co2Kg()), Format.share(share * 100), providersOf(emissions)));
             }
         }
         return new Selection(caption, dots);
@@ -166,7 +174,7 @@ public record MapView(
 
     private static Dot dot(LocationEmissions emissions, double r) {
         Location location = emissions.location();
-        return new Dot(location.id(), location.name(), String.join(", ", emissions.codes()),
+        return new Dot(location.id(), location.name(), emissions.codes(),
                 Format.round(location.position().x(), 1).doubleValue(),
                 Format.round(location.position().y(), 1).doubleValue(),
                 r);
