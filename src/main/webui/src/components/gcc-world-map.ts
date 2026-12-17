@@ -158,12 +158,7 @@ export class GccWorldMap extends LitElement {
       this._highlight(this._hoveredLocation ?? this._focusedLocation);
     }
     // A popover in the top layer, so that the map's panel doesn't clip it
-    const tooltip = this._tooltip;
-    if (!this._hoveredValues()) {
-      if (tooltip.matches(":popover-open")) tooltip.hidePopover();
-      return;
-    }
-    if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+    this._tooltip.togglePopover(this._hoveredValues() !== undefined);
     this._placeTooltip();
   }
 
@@ -171,16 +166,15 @@ export class GccWorldMap extends LitElement {
   private _showSelection() {
     const selection = this.selections[this._selection];
     if (!selection) return;
-    const dots = new Map(this._dots().map((dot) => [dot.dataset.location, dot]));
-    for (const [location, dot] of dots) {
-      const values = location ? selection.dots[location] : undefined;
-      dot.style.display = values ? "" : "none";
-      if (values) dot.setAttribute("r", String(values.r));
-    }
+    const dots = this._dots();
+    for (const dot of dots) dot.style.display = "none";
     // SVG has no z-index: largest first, so that smaller dots are drawn on top
-    for (const location of Object.keys(selection.dots)) {
-      const dot = dots.get(location);
-      dot?.parentNode?.appendChild(dot);
+    for (const [location, { r }] of Object.entries(selection.dots)) {
+      const dot = dots.find((d) => d.dataset.location === location);
+      if (!dot) continue;
+      dot.style.display = "";
+      dot.setAttribute("r", String(r));
+      dot.parentNode?.appendChild(dot);
     }
     const caption = this.querySelector(".map-caption");
     if (caption) caption.textContent = selection.caption;
@@ -209,16 +203,8 @@ export class GccWorldMap extends LitElement {
     const { width, height } = tooltip.getBoundingClientRect();
     const { clientWidth, clientHeight } = document.documentElement;
     const { x, y } = this._pointer;
-    const left =
-      x + TOOLTIP_OFFSET + width <= clientWidth
-        ? x + TOOLTIP_OFFSET
-        : x - TOOLTIP_OFFSET - width;
-    const top =
-      y + TOOLTIP_OFFSET + height <= clientHeight
-        ? y + TOOLTIP_OFFSET
-        : y - TOOLTIP_OFFSET - height;
-    tooltip.style.left = `${Math.max(left, 0)}px`;
-    tooltip.style.top = `${Math.max(top, 0)}px`;
+    tooltip.style.left = `${besidePointer(x, width, clientWidth)}px`;
+    tooltip.style.top = `${besidePointer(y, height, clientHeight)}px`;
   }
 
   override render() {
@@ -310,6 +296,15 @@ function storedSelection() {
   } catch {
     return null;
   }
+}
+
+/** On one axis: after the pointer if the tooltip fits there, else before it. */
+function besidePointer(pointer: number, size: number, viewport: number) {
+  const after = pointer + TOOLTIP_OFFSET;
+  return Math.max(
+    after + size <= viewport ? after : pointer - TOOLTIP_OFFSET - size,
+    0,
+  );
 }
 
 /** Of the group in the list's breakdown the target is in. */

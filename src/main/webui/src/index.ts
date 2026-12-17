@@ -34,11 +34,7 @@ function showChartError(chart: Element) {
 document.addEventListener(
   "toggle",
   ({ target }) => {
-    if (
-      target instanceof HTMLDetailsElement &&
-      target.classList.contains("card") &&
-      target.open
-    ) {
+    if (target instanceof Element && target.matches("details.card[open]")) {
       target.scrollIntoView({ block: "nearest" });
       void loadChart(target);
     }
