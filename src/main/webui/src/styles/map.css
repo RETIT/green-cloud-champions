@@ -261,24 +261,39 @@ main:has(> .map-layout) {
   letter-spacing: 0.08em;
 }
 
-.region-breakdown tbody tr {
+.region-breakdown tbody {
   border-top: 1px solid color-mix(in srgb, var(--retit-border) 50%, var(--retit-surface));
 }
 
-.region-breakdown td:last-child {
+.region-breakdown tbody tr:first-child :is(th, td) {
   font-weight: 600;
 }
 
-.region-breakdown tr.other th {
+.region-breakdown .other tr:first-child th {
   color: var(--retit-text-light);
 }
 
+.region-breakdown .region :is(th, td) {
+  padding-top: 0;
+  color: var(--retit-text-light);
+}
+
+.region-breakdown .region th {
+  padding-left: 1em;
+}
+
+/* As wide as the longest, so that the codes line up */
+.region-breakdown .provider {
+  display: inline-block;
+  min-width: 3.25em;
+}
+
 /* Highlights their dot on the map */
-.region-breakdown tr[data-location]:is(:hover, :focus) {
+.region-breakdown tbody[data-location]:is(:hover, :focus) {
   background: color-mix(in srgb, var(--retit-green) 8%, var(--retit-surface));
 }
 
-.region-breakdown tr[data-location]:focus-visible {
+.region-breakdown tbody[data-location]:focus-visible {
   outline: 2px solid var(--retit-green);
   outline-offset: 2px;
 }

@@ -8,6 +8,7 @@ import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissi
 import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.TeamInfo;
 import io.retit.greencloudchampions.web.format.Trend;
+import io.retit.greencloudchampions.web.model.TeamListEntry.LocationGroup;
 import io.retit.greencloudchampions.web.model.TeamListEntry.ProviderTotal;
 import io.retit.greencloudchampions.web.model.TeamListEntry.RegionRow;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import java.util.Map;
 
 import static io.retit.greencloudchampions.team.CloudProvider.AWS;
 import static io.retit.greencloudchampions.team.CloudProvider.AZURE;
+import static io.retit.greencloudchampions.team.CloudProvider.GCP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -34,7 +36,7 @@ class TeamListEntryTest {
     private static final TeamInfo GAMMA = new TeamInfo(13L, "Gamma", "#e09c1a", "⚡");
 
     @Test
-    void team_showsItsEmissionsByRegion() {
+    void team_showsItsEmissionsByLocation() {
         TeamListEntry alpha = listOf(
                 new TeamEmissions(ALPHA,
                         Map.of(PREVIOUS, Emissions.ofProviders(200.0, null, null),
@@ -52,10 +54,15 @@ class TeamListEntryTest {
         assertEquals(List.of(new ProviderTotal("AWS", "100 kg"), new ProviderTotal("Azure", "30 kg")),
                 alpha.providers());
         assertEquals(List.of(
-                new RegionRow("eu-central-1", null, "AWS", "60 kg", "frankfurt"),
-                new RegionRow("us-east-1", null, "AWS", "10 kg", "virginia"),
-                new RegionRow(null, "Global (not region-specific)", "AWS", "25 kg", null),
-                new RegionRow(null, "Region unknown", "AWS, Azure", "35 kg", null)), alpha.regions());
+                new LocationGroup("frankfurt", "Frankfurt", "60 kg",
+                        List.of(new RegionRow("AWS", "eu-central-1", null))),
+                new LocationGroup("virginia", "Virginia", "10 kg",
+                        List.of(new RegionRow("AWS", "us-east-1", null))),
+                new LocationGroup(null, "Global (not region-specific)", "25 kg",
+                        List.of(new RegionRow("AWS", null, null))),
+                new LocationGroup(null, "Region unknown", "35 kg",
+                        List.of(new RegionRow("Azure", null, "30 kg"), new RegionRow("AWS", null, "5.0 kg")))),
+                alpha.breakdown());
         assertTrue(alpha.hasData());
         assertEquals("11", alpha.selection(), "The team's ID, not its rank");
     }
@@ -82,12 +89,33 @@ class TeamListEntryTest {
         assertEquals(List.of(new ProviderTotal("AWS", "150 kg"), new ProviderTotal("Azure", "10 kg"),
                 new ProviderTotal("GCP", "20 kg")), all.providers());
         assertEquals(List.of(
-                new RegionRow("eu-central-1", null, "AWS", "90 kg", "frankfurt"),
-                new RegionRow("westeurope", null, "Azure", "10 kg", "netherlands"),
-                new RegionRow(null, "Global (not region-specific)", "AWS", "40 kg", null),
-                new RegionRow(null, "Region unknown", "AWS, GCP", "40 kg", null)), all.regions());
+                new LocationGroup("frankfurt", "Frankfurt", "90 kg",
+                        List.of(new RegionRow("AWS", "eu-central-1", null))),
+                new LocationGroup("netherlands", "Netherlands", "10 kg",
+                        List.of(new RegionRow("Azure", "westeurope", null))),
+                new LocationGroup(null, "Global (not region-specific)", "40 kg",
+                        List.of(new RegionRow("AWS", null, null))),
+                new LocationGroup(null, "Region unknown", "40 kg",
+                        List.of(new RegionRow("AWS", null, "20 kg"), new RegionRow("GCP", null, "20 kg")))),
+                all.breakdown());
         assertTrue(all.hasData());
         assertEquals("all", all.selection());
+    }
+
+    @Test
+    void regionsOfALocation_areGroupedAndSortedByTheirSum() {
+        TeamListEntry alpha = listOf(new TeamEmissions(ALPHA, Map.of(PERIOD, Emissions.ofProviders(90.0, 60.0, 30.0)),
+                List.of(new Region(AWS, "us-east-1", 70.0), new Region(AWS, "eu-central-1", 20.0),
+                        new Region(AZURE, "germanywestcentral", 60.0), new Region(GCP, "europe-west3", 30.0))))
+                .get(1);
+
+        assertEquals(List.of(
+                new LocationGroup("frankfurt", "Frankfurt", "110 kg", List.of(
+                        new RegionRow("Azure", "germanywestcentral", "60 kg"),
+                        new RegionRow("GCP", "europe-west3", "30 kg"),
+                        new RegionRow("AWS", "eu-central-1", "20 kg"))),
+                new LocationGroup("virginia", "Virginia", "70 kg",
+                        List.of(new RegionRow("AWS", "us-east-1", null)))), alpha.breakdown());
     }
 
     @Test
@@ -98,8 +126,11 @@ class TeamListEntryTest {
                 .get(1);
 
         assertEquals(List.of(
-                new RegionRow("eu-central-1", null, "AWS", "60 kg", "frankfurt"),
-                new RegionRow(null, "Region unknown", "AWS, Azure", "90 kg", null)), alpha.regions());
+                new LocationGroup("frankfurt", "Frankfurt", "60 kg",
+                        List.of(new RegionRow("AWS", "eu-central-1", null))),
+                new LocationGroup(null, "Region unknown", "90 kg",
+                        List.of(new RegionRow("Azure", null, "50 kg"), new RegionRow("AWS", null, "40 kg")))),
+                alpha.breakdown());
     }
 
     @Test
@@ -111,7 +142,7 @@ class TeamListEntryTest {
         assertEquals("—", beta.total());
         assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "—"), beta.reduction());
         assertEquals(List.of(), beta.providers());
-        assertEquals(List.of(), beta.regions());
+        assertEquals(List.of(), beta.breakdown());
         assertFalse(beta.hasData());
     }
 
@@ -122,7 +153,7 @@ class TeamListEntryTest {
 
         assertEquals("—", all.total());
         assertEquals(List.of(), all.providers());
-        assertEquals(List.of(), all.regions());
+        assertEquals(List.of(), all.breakdown());
         assertFalse(all.hasData());
     }
 
@@ -132,7 +163,7 @@ class TeamListEntryTest {
                 List.of(new Region(AWS, "eu-central-1", 0.0)))).get(1);
 
         assertEquals(List.of(new ProviderTotal("AWS", "0.0 kg")), alpha.providers());
-        assertEquals(List.of(), alpha.regions());
+        assertEquals(List.of(), alpha.breakdown());
         assertTrue(alpha.hasData());
     }
 

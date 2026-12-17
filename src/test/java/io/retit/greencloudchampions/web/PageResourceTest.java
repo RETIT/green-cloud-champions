@@ -167,15 +167,18 @@ class PageResourceTest {
         String alpha = entries.get(1).group(3);
         assertTrue(alpha.contains("<span class=\"team-name\">Team Alpha</span>"), alpha);
         assertTrue(alpha.contains("<span>AWS 50 kg</span>"), alpha);
-        assertTrue(alpha.contains("<tr data-location=\"frankfurt\">"), alpha);
-        List<String> regions = Pattern.compile("<th scope=\"row\">(.*?)</th>\\s*<td>(.*?)</td>\\s*<td>(.*?)</td>")
+        assertTrue(alpha.contains("<tbody data-location=\"frankfurt\">"), alpha);
+        List<String> rows = Pattern.compile("<th scope=\"row(?:group)?\">(.*?)</th>\\s*<td>(.*?)</td>")
                 .matcher(alpha).results()
-                .map(row -> row.group(1) + " | " + row.group(2) + " | " + row.group(3))
+                .map(row -> row.group(1) + " | " + row.group(2))
                 .toList();
         assertEquals(List.of(
-                "<code>eu-central-1</code> | AWS | 30 kg",
-                "Global (not region-specific) | AWS | 15 kg",
-                "Region unknown | AWS | 5.0 kg"), regions);
+                "Frankfurt | 30 kg",
+                "<span class=\"provider\">AWS</span> <code>eu-central-1</code> | ",
+                "Global (not region-specific) | 15 kg",
+                "<span class=\"provider\">AWS</span> | ",
+                "Region unknown | 5.0 kg",
+                "<span class=\"provider\">AWS</span> | "), rows);
     }
 
     /** E.g. "frankfurt 5.0", the location and radius of each dot, in the order they are drawn. */

@@ -12,7 +12,7 @@ const SELECTION_KEY = `gcc-map-selection:${window.location.pathname}`;
 /**
  * The prerendered map of all teams and the team list next to it. Shows the team whose
  * entry is open on the map, adds tooltips to the dots, and highlights the dot of the
- * region that is hovered or focused in the list. The selected team is kept when the page
+ * location that is hovered or focused in the list. The selected team is kept when the page
  * is reloaded or shows another period.
  */
 @customElement("gcc-world-map")
@@ -21,9 +21,9 @@ export class GccWorldMap extends LitElement {
   @property({ type: Object }) selections: Record<string, MapSelection> = {};
   @state() private _selection = ALL_TEAMS;
   @state() private _hoveredDot: SVGCircleElement | null = null;
-  /** Locations of the rows of the list. */
-  @state() private _hoveredRow?: string;
-  @state() private _focusedRow?: string;
+  /** In the list. */
+  @state() private _hoveredLocation?: string;
+  @state() private _focusedLocation?: string;
   @query(".tooltip") private _tooltip!: HTMLElement;
   private _pointer = { x: 0, y: 0 };
   /**
@@ -51,8 +51,8 @@ export class GccWorldMap extends LitElement {
     this._selection = this._openOnLoad?.dataset.selection ?? ALL_TEAMS;
     // Replaced by the tooltip
     this.querySelectorAll(".map-dot > title").forEach((title) => title.remove());
-    this.querySelectorAll<HTMLElement>("tr[data-location]").forEach(
-      (row) => (row.tabIndex = 0),
+    this.querySelectorAll<HTMLElement>("tbody[data-location]").forEach(
+      (group) => (group.tabIndex = 0),
     );
     document.addEventListener("pointerdown", this._onDocumentPointerDown);
     window.addEventListener("pageshow", this._onPageShow);
@@ -100,8 +100,8 @@ export class GccWorldMap extends LitElement {
       return;
     this._selection = this._openEntry()?.dataset.selection ?? ALL_TEAMS;
     this._storeSelection();
-    // Their rows were in the entry that was open before
-    this._hoveredRow = this._focusedRow = undefined;
+    // They were in the entry that was open before
+    this._hoveredLocation = this._focusedLocation = undefined;
     if (entry === this._openOnLoad) {
       this._openOnLoad = null;
     } else if (entry.open) {
@@ -126,13 +126,13 @@ export class GccWorldMap extends LitElement {
     const target = e.target instanceof Element ? e.target : null;
     this._pointer = { x: e.clientX, y: e.clientY };
     this._hoveredDot = target?.closest<SVGCircleElement>(".map-dot") ?? null;
-    this._hoveredRow = locationOf(target);
+    this._hoveredLocation = locationOf(target);
     this._placeTooltip();
   }
 
   private _onPointerLeave() {
     this._hoveredDot = null;
-    this._hoveredRow = undefined;
+    this._hoveredLocation = undefined;
   }
 
   /** Closes the tooltip of a tapped dot, which no pointerleave follows. */
@@ -143,19 +143,19 @@ export class GccWorldMap extends LitElement {
   };
 
   private _onFocusIn(e: FocusEvent) {
-    this._focusedRow = locationOf(e.target);
+    this._focusedLocation = locationOf(e.target);
   }
 
   private _onFocusOut() {
-    this._focusedRow = undefined;
+    this._focusedLocation = undefined;
   }
 
   override updated(changed: PropertyValues) {
     if (changed.has("selections") || changed.has("_selection")) {
       this._showSelection();
     }
-    if (changed.has("_hoveredRow") || changed.has("_focusedRow")) {
-      this._highlight(this._hoveredRow ?? this._focusedRow);
+    if (changed.has("_hoveredLocation") || changed.has("_focusedLocation")) {
+      this._highlight(this._hoveredLocation ?? this._focusedLocation);
     }
     // A popover in the top layer, so that the map's panel doesn't clip it
     const tooltip = this._tooltip;
@@ -312,10 +312,10 @@ function storedSelection() {
   }
 }
 
-/** Of the list's row the target is in. */
+/** Of the group in the list's breakdown the target is in. */
 function locationOf(target: EventTarget | null) {
   return target instanceof Element
-    ? target.closest<HTMLElement>("tr[data-location]")?.dataset.location
+    ? target.closest<HTMLElement>("tbody[data-location]")?.dataset.location
     : undefined;
 }
 

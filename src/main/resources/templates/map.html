@@ -55,24 +55,28 @@
       </summary>
 
       <div class="entry-breakdown">
-        {#if entry.regions}
+        {#if entry.breakdown}
         <table class="region-breakdown">
           <thead>
             <tr>
-              <th scope="col">Region</th>
-              <th scope="col">Provider</th>
+              <th scope="col">Location</th>
               <th scope="col">CO₂e</th>
             </tr>
           </thead>
-          <tbody>
-            {#for row in entry.regions}
-            <tr{#if row.location} data-location="{row.location}"{/if}{#if !row.code} class="other"{/if}>
-              <th scope="row">{#if row.code}<code>{row.code}</code>{#else}{row.label}{/if}</th>
-              <td>{row.providers}</td>
-              <td>{row.total}</td>
+          {#for group in entry.breakdown}
+          <tbody{#if group.location} data-location="{group.location}"{#else} class="other"{/if}>
+            <tr>
+              <th scope="rowgroup">{group.name}</th>
+              <td>{group.total}</td>
+            </tr>
+            {#for region in group.regions}
+            <tr class="region">
+              <th scope="row"><span class="provider">{region.provider}</span>{#if region.code} <code>{region.code}</code>{/if}</th>
+              <td>{region.total ?: ''}</td>
             </tr>
             {/for}
           </tbody>
+          {/for}
         </table>
         {#else}
         <p class="breakdown-empty">{#if entry.hasData}No emissions{#else}No data{/if} in {summary.period}.</p>

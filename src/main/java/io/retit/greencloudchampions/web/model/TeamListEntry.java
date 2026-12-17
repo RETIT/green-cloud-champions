@@ -2,37 +2,33 @@ package io.retit.greencloudchampions.web.model;
 
 import io.retit.greencloudchampions.emissions.Emissions;
 import io.retit.greencloudchampions.emissions.EmissionsByRegion;
-import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.leaderboard.CompanySummary;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
-import io.retit.greencloudchampions.region.Location;
 import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.team.TeamInfo;
 import io.retit.greencloudchampions.web.format.Format;
+import io.retit.greencloudchampions.web.model.EmissionsByLocation.LocationEmissions;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * An entry of the team list next to the map: all teams together, or one team.
  *
  * @param teamId    null for all teams, like the rank
  * @param providers those with data
- * @param regions   the breakdown: the regions, largest first, then the global emissions and
- *                  those without a known region, which include the regions missing from the
- *                  {@link RegionCatalog}
+ * @param breakdown the locations, largest first, then the global emissions and those without
+ *                  a known region
  * @param hasData   whether there is data for the period
  */
 public record TeamListEntry(
         Long teamId, Integer rank, String rankClass, String name, String icon, String total,
-        TeamCard.Reduction reduction, List<ProviderTotal> providers, List<RegionRow> regions, boolean hasData
+        TeamCard.Reduction reduction, List<ProviderTotal> providers, List<LocationGroup> breakdown, boolean hasData
 ) {
 
     static final String ALL_TEAMS = "All teams";
@@ -43,15 +39,19 @@ public record TeamListEntry(
     public record ProviderTotal(String name, String total) {}
 
     /**
-     * A row of the breakdown by region.
+     * A location on the map with its regions, or the global emissions or those without a
+     * known region with their providers.
      *
-     * @param code      as the provider delivers it, e.g. eu-central-1. Null in the rows of the
-     *                  global emissions and of those without a known region, which have a
-     *                  {@code label} instead.
-     * @param providers e.g. "AWS" or "Azure, GCP"
-     * @param location  the ID of the region's location on the map, null in the other rows
+     * @param location the location's ID, null for the emissions without a location
+     * @param regions  largest first
      */
-    public record RegionRow(String code, String label, String providers, String total, String location) {}
+    public record LocationGroup(String location, String name, String total, List<RegionRow> regions) {}
+
+    /**
+     * @param code  as the provider delivers it, e.g. eu-central-1, null without a location
+     * @param total null in a group's only row, as it would repeat the group's total
+     */
+    public record RegionRow(String provider, String code, String total) {}
 
     public static List<TeamListEntry> listOf(Dashboard dashboard, RegionCatalog catalog) {
         List<TeamListEntry> entries = new ArrayList<>();
@@ -72,7 +72,7 @@ public record TeamListEntry(
                 Format.co2(hasData ? summary.totalCo2Kg() : null),
                 TeamCard.Reduction.of(summary.reductionPercent()),
                 providersOf(emissions),
-                rowsOf(summary.regions(), catalog),
+                breakdownOf(summary.regions(), catalog),
                 hasData);
     }
 
@@ -83,7 +83,7 @@ public record TeamListEntry(
                 Format.co2(ranked.emissions().totalCo2Kg()),
                 TeamCard.Reduction.of(ranked.reductionPercent()),
                 providersOf(List.of(ranked.emissions())),
-                rowsOf(ranked.regions(), catalog),
+                breakdownOf(ranked.regions(), catalog),
                 ranked.emissions().totalCo2Kg() != null);
     }
 
@@ -107,36 +107,36 @@ public record TeamListEntry(
         return totals;
     }
 
-    private static List<RegionRow> rowsOf(EmissionsByRegion emissions, RegionCatalog catalog) {
-        List<RegionRow> rows = new ArrayList<>();
-        Map<CloudProvider, Double> global = new EnumMap<>(CloudProvider.class);
-        Map<CloudProvider, Double> unknown = new EnumMap<>(CloudProvider.class);
-        unknown.putAll(emissions.unknownCo2Kg());
-        for (Region region : emissions.regions()) {
-            Optional<Location> location = catalog.locationOf(region.provider(), region.code());
-            if (region.isGlobal()) {
-                global.merge(region.provider(), region.co2Kg(), Double::sum);
-            } else if (location.isEmpty()) {
-                unknown.merge(region.provider(), region.co2Kg(), Double::sum);
-            } else {
-                rows.add(new RegionRow(region.code(), null, name(region.provider()), Format.co2(region.co2Kg()),
-                        location.get().id()));
-            }
+    private static List<LocationGroup> breakdownOf(EmissionsByRegion regions, RegionCatalog catalog) {
+        EmissionsByLocation emissions = EmissionsByLocation.of(regions, catalog);
+        List<LocationGroup> groups = new ArrayList<>();
+        for (LocationEmissions location : emissions.locations()) {
+            boolean several = location.regions().size() > 1;
+            groups.add(new LocationGroup(location.location().id(), location.location().name(),
+                    Format.co2(location.co2Kg()),
+                    location.regions().stream()
+                            .map(region -> new RegionRow(name(region.provider()), region.code(),
+                                    several ? Format.co2(region.co2Kg()) : null))
+                            .toList()));
         }
-        addSumRow(rows, GLOBAL_LABEL, global);
-        addSumRow(rows, UNKNOWN_LABEL, unknown);
-        return rows;
+        addGroupWithoutLocation(groups, GLOBAL_LABEL, emissions.globalCo2Kg());
+        addGroupWithoutLocation(groups, UNKNOWN_LABEL, emissions.unknownCo2Kg());
+        return groups;
     }
 
-    /** @param co2KgByProvider in the order of {@link CloudProvider} */
-    private static void addSumRow(List<RegionRow> rows, String label, Map<CloudProvider, Double> co2KgByProvider) {
+    private static void addGroupWithoutLocation(List<LocationGroup> groups, String name,
+                                                Map<CloudProvider, Double> co2KgByProvider) {
         if (co2KgByProvider.isEmpty()) {
             return;
         }
-        rows.add(new RegionRow(null, label,
-                co2KgByProvider.keySet().stream().map(TeamListEntry::name).collect(Collectors.joining(", ")),
+        boolean several = co2KgByProvider.size() > 1;
+        groups.add(new LocationGroup(null, name,
                 Format.co2(co2KgByProvider.values().stream().mapToDouble(Double::doubleValue).sum()),
-                null));
+                co2KgByProvider.entrySet().stream()
+                        .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                        .map(entry -> new RegionRow(name(entry.getKey()), null,
+                                several ? Format.co2(entry.getValue()) : null))
+                        .toList()));
     }
 
     static String name(CloudProvider provider) {

@@ -1,7 +1,5 @@
 package io.retit.greencloudchampions.web.model;
 
-import io.retit.greencloudchampions.emissions.EmissionsByRegion;
-import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.leaderboard.CompanySummary;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
@@ -11,15 +9,12 @@ import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.web.format.Format;
 import io.retit.greencloudchampions.web.format.Json;
+import io.retit.greencloudchampions.web.model.EmissionsByLocation.LocationEmissions;
 import io.retit.greencloudchampions.web.model.TeamListEntry.ProviderTotal;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * The world map, with a dot for each location with emissions. A dot's area is proportional
@@ -76,46 +71,20 @@ public record MapView(
      */
     public record DotValues(double r, String regions, String co2, String share, List<ProviderTotal> providers) {}
 
-    /** The regions of a location with emissions in the period. */
-    private record LocationEmissions(Location location, List<Region> regions) {
-
-        private static final Comparator<LocationEmissions> LARGEST_FIRST =
-                Comparator.comparingDouble(LocationEmissions::co2Kg).reversed()
-                        .thenComparing(emissions -> emissions.location().id());
-
-        double co2Kg() {
-            return regions.stream().mapToDouble(Region::co2Kg).sum();
-        }
-
-        Map<CloudProvider, Double> co2KgByProvider() {
-            Map<CloudProvider, Double> byProvider = new EnumMap<>(CloudProvider.class);
-            regions.forEach(region -> byProvider.merge(region.provider(), region.co2Kg(), Double::sum));
-            return byProvider;
-        }
-
-        String codes() {
-            return regions.stream()
-                    .sorted(Comparator.comparing(Region::provider).thenComparing(Region::code))
-                    .map(Region::code)
-                    .collect(Collectors.joining(", "));
-        }
-    }
-
     public static MapView of(Dashboard dashboard, RegionCatalog catalog) {
         BaseMap baseMap = catalog.baseMap();
         CompanySummary summary = dashboard.summary();
-        List<LocationEmissions> allTeams = byLocation(summary.regions(), catalog);
-        Selection allTeamsSelection = selection(TeamListEntry.ALL_TEAMS, summary.totalCo2Kg(),
-                summary.regions(), catalog);
+        EmissionsByLocation allTeams = EmissionsByLocation.of(summary.regions(), catalog);
+        Selection allTeamsSelection = selection(TeamListEntry.ALL_TEAMS, summary.totalCo2Kg(), allTeams);
 
         Map<String, Selection> selections = new LinkedHashMap<>();
         selections.put(ALL_TEAMS_KEY, allTeamsSelection);
         for (RankedTeam team : dashboard.leaderboard().teams()) {
             selections.put(selectionOf(team.team().id()), selection(team.team().name(),
-                    team.emissions().totalCo2Kg(), team.regions(), catalog));
+                    team.emissions().totalCo2Kg(), EmissionsByLocation.of(team.regions(), catalog)));
         }
 
-        List<Dot> dots = allTeams.stream()
+        List<Dot> dots = allTeams.locations().stream()
                 .filter(emissions -> allTeamsSelection.dots().containsKey(emissions.location().id()))
                 .map(emissions -> dot(emissions, allTeamsSelection.dots().get(emissions.location().id()).r()))
                 .toList();
@@ -144,49 +113,32 @@ public record MapView(
         return Format.round(Math.max(MIN_RADIUS, r), 2).doubleValue();
     }
 
-    /** Largest first, without the global emissions and the regions missing from the catalog. */
-    private static List<LocationEmissions> byLocation(EmissionsByRegion emissions, RegionCatalog catalog) {
-        Map<Location, List<Region>> regionsByLocation = new LinkedHashMap<>();
-        for (Region region : emissions.regions()) {
-            catalog.locationOf(region.provider(), region.code()).ifPresent(location ->
-                    regionsByLocation.computeIfAbsent(location, l -> new ArrayList<>()).add(region));
-        }
-        return regionsByLocation.entrySet().stream()
-                .map(entry -> new LocationEmissions(entry.getKey(), entry.getValue()))
-                .sorted(LocationEmissions.LARGEST_FIRST)
-                .toList();
-    }
-
-    private static Selection selection(String caption, Double totalCo2Kg, EmissionsByRegion regions,
-                                       RegionCatalog catalog) {
+    private static Selection selection(String caption, Double totalCo2Kg, EmissionsByLocation emissions) {
         if (totalCo2Kg == null || totalCo2Kg <= 0) {
             return new Selection(caption, null, Map.of());
         }
         Map<String, DotValues> dots = new LinkedHashMap<>();
-        for (LocationEmissions emissions : byLocation(regions, catalog)) {
-            double share = emissions.co2Kg() / totalCo2Kg;
-            dots.put(emissions.location().id(), new DotValues(radius(share), emissions.codes(),
-                    Format.co2(emissions.co2Kg()), Format.share(share * 100), providersOf(emissions)));
+        for (LocationEmissions location : emissions.locations()) {
+            double share = location.co2Kg() / totalCo2Kg;
+            dots.put(location.location().id(), new DotValues(radius(share), location.codes(),
+                    Format.co2(location.co2Kg()), Format.share(share * 100), providersOf(location)));
         }
-        return new Selection(caption, notShown(totalCo2Kg, regions, catalog), dots);
+        return new Selection(caption, notShown(totalCo2Kg, emissions), dots);
     }
 
-    private static String notShown(double totalCo2Kg, EmissionsByRegion emissions, RegionCatalog catalog) {
-        double global = 0;
-        double unknown = emissions.unknownCo2Kg().values().stream().mapToDouble(Double::doubleValue).sum();
-        for (Region region : emissions.regions()) {
-            if (region.isGlobal()) {
-                global += region.co2Kg();
-            } else if (catalog.locationOf(region.provider(), region.code()).isEmpty()) {
-                unknown += region.co2Kg();
-            }
-        }
+    private static String notShown(double totalCo2Kg, EmissionsByLocation emissions) {
+        double global = sum(emissions.globalCo2Kg());
+        double unknown = sum(emissions.unknownCo2Kg());
         double co2Kg = global + unknown;
         if (co2Kg <= 0) {
             return null;
         }
         String reason = unknown <= 0 ? "global" : global <= 0 ? "region unknown" : "global or region unknown";
         return Format.co2(co2Kg) + " (" + Format.share(co2Kg / totalCo2Kg * 100) + ") not shown: " + reason;
+    }
+
+    private static double sum(Map<CloudProvider, Double> co2KgByProvider) {
+        return co2KgByProvider.values().stream().mapToDouble(Double::doubleValue).sum();
     }
 
     private static List<ProviderTotal> providersOf(LocationEmissions emissions) {
