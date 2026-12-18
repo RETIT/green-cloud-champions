@@ -30,13 +30,14 @@ public class LeaderboardService {
     @Transactional
     public Dashboard getDashboard(String period) {
         LeaderboardCalculator calculator = calculatorFor(resolvePeriod(period));
-        return new Dashboard(calculator.summary(), toLeaderboard(calculator));
+        return calculator.dashboard(findAchievementsByTeam(calculator.period()));
     }
 
     /** @param period YYYY-MM, or blank for the {@link #defaultPeriod()} */
     @Transactional
     public Leaderboard getLeaderboard(String period) {
-        return toLeaderboard(calculatorFor(resolvePeriod(period)));
+        LeaderboardCalculator calculator = calculatorFor(resolvePeriod(period));
+        return calculator.leaderboard(findAchievementsByTeam(calculator.period()));
     }
 
     @Transactional
@@ -101,10 +102,6 @@ public class LeaderboardService {
                         emissionsByTeam.getOrDefault(team.id, Map.of()),
                         regionsByTeam.getOrDefault(team.id, List.of())))
                 .toList());
-    }
-
-    private Leaderboard toLeaderboard(LeaderboardCalculator calculator) {
-        return calculator.leaderboard(findAchievementsByTeam(calculator.period()));
     }
 
     /**

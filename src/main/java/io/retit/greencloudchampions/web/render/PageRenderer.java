@@ -6,10 +6,9 @@ import io.quarkus.security.spi.runtime.AuthorizationController;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.web.format.Format;
-import io.retit.greencloudchampions.web.model.MapView;
+import io.retit.greencloudchampions.web.model.MapPage;
 import io.retit.greencloudchampions.web.model.Summary;
 import io.retit.greencloudchampions.web.model.TeamCard;
-import io.retit.greencloudchampions.web.model.TeamListEntry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -105,9 +104,10 @@ public class PageRenderer {
             case LEADERBOARD -> Templates.leaderboard(layout, summary,
                     dashboard.leaderboard().teams().stream().map(TeamCard::of).toList(),
                     dashboard.isEmpty());
-            case MAP -> Templates.map(layout, summary,
-                    MapView.of(dashboard, regionCatalog),
-                    TeamListEntry.listOf(dashboard, regionCatalog));
+            case MAP -> {
+                MapPage page = MapPage.of(dashboard, regionCatalog);
+                yield Templates.map(layout, summary, page.map(), page.teams());
+            }
         };
     }
 

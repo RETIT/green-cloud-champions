@@ -44,6 +44,12 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
         }
     }
 
+    /** The {@link #summary()} and the {@link #leaderboard}, which share each team's regions. */
+    public Dashboard dashboard(Map<Long, List<AwardedAchievement>> achievementsByTeam) {
+        Leaderboard leaderboard = leaderboard(achievementsByTeam);
+        return new Dashboard(summary(leaderboard.teams().stream().map(RankedTeam::regions).toList()), leaderboard);
+    }
+
     /** Lowest emissions rank first, teams without data for the period at the bottom. */
     public Leaderboard leaderboard(Map<Long, List<AwardedAchievement>> achievementsByTeam) {
         double companyTotal = companyTotal();
@@ -61,6 +67,11 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
     }
 
     public CompanySummary summary() {
+        return summary(teams.stream().map(this::regionsOf).toList());
+    }
+
+    /** @param teamRegions those of every team */
+    private CompanySummary summary(List<EmissionsByRegion> teamRegions) {
         double total = companyTotal();
         // Only the teams with data for this period, so the comparison is like for like
         double previousTotal = teams.stream()
@@ -71,7 +82,7 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
                 .sum();
 
         return new CompanySummary(period, total,
-                EmissionsByRegion.sum(teams.stream().map(this::regionsOf).toList()),
+                EmissionsByRegion.sum(teamRegions),
                 previousTotal > 0 ? previousTotal : null,
                 Reductions.fromPrevious(period, previousTotal, total),
                 teams.size(),

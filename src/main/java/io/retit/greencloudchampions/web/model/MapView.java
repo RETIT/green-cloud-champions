@@ -5,7 +5,6 @@ import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
 import io.retit.greencloudchampions.region.BaseMap;
 import io.retit.greencloudchampions.region.Location;
-import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.web.format.Format;
 import io.retit.greencloudchampions.web.format.Json;
@@ -71,23 +70,28 @@ public record MapView(
      */
     public record DotValues(double r, String regions, String co2, String share, List<ProviderTotal> providers) {}
 
-    public static MapView of(Dashboard dashboard, RegionCatalog catalog) {
-        BaseMap baseMap = catalog.baseMap();
+    /**
+     * @param allTeams the emissions of all teams by location
+     * @param byTeam   those of each team, by team ID
+     */
+    static MapView of(Dashboard dashboard, EmissionsByLocation allTeams, Map<Long, EmissionsByLocation> byTeam,
+                      BaseMap baseMap) {
         CompanySummary summary = dashboard.summary();
-        EmissionsByLocation allTeams = EmissionsByLocation.of(summary.regions(), catalog);
         Selection allTeamsSelection = selection(TeamListEntry.ALL_TEAMS, summary.totalCo2Kg(), allTeams);
 
         Map<String, Selection> selections = new LinkedHashMap<>();
         selections.put(ALL_TEAMS_KEY, allTeamsSelection);
         for (RankedTeam team : dashboard.leaderboard().teams()) {
             selections.put(selectionOf(team.team().id()), selection(team.team().name(),
-                    team.emissions().totalCo2Kg(), EmissionsByLocation.of(team.regions(), catalog)));
+                    team.emissions().totalCo2Kg(), byTeam.get(team.team().id())));
         }
 
-        List<Dot> dots = allTeams.locations().stream()
-                .filter(emissions -> allTeamsSelection.dots().containsKey(emissions.location().id()))
-                .map(emissions -> dot(emissions, allTeamsSelection.dots().get(emissions.location().id()).r()))
-                .toList();
+        double totalCo2Kg = summary.totalCo2Kg();
+        List<Dot> dots = totalCo2Kg > 0
+                ? allTeams.locations().stream()
+                        .map(emissions -> dot(emissions, radius(emissions.co2Kg() / totalCo2Kg)))
+                        .toList()
+                : List.of();
         return new MapView(baseMap.viewBox(), baseMap.land(), dots, TeamListEntry.ALL_TEAMS,
                 allTeamsSelection.notShown(), legend(baseMap), Json.write(selections), noteOf(summary));
     }
@@ -143,7 +147,7 @@ public record MapView(
 
     private static List<ProviderTotal> providersOf(LocationEmissions emissions) {
         return emissions.co2KgByProvider().entrySet().stream()
-                .map(entry -> new ProviderTotal(TeamListEntry.name(entry.getKey()), Format.co2(entry.getValue())))
+                .map(entry -> new ProviderTotal(entry.getKey().label, Format.co2(entry.getValue())))
                 .toList();
     }
 

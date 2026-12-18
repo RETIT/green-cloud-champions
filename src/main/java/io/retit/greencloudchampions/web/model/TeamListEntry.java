@@ -1,11 +1,9 @@
 package io.retit.greencloudchampions.web.model;
 
 import io.retit.greencloudchampions.emissions.Emissions;
-import io.retit.greencloudchampions.emissions.EmissionsByRegion;
 import io.retit.greencloudchampions.leaderboard.CompanySummary;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
-import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.team.TeamInfo;
 import io.retit.greencloudchampions.web.format.Format;
@@ -53,16 +51,21 @@ public record TeamListEntry(
      */
     public record RegionRow(String provider, String code, String total) {}
 
-    public static List<TeamListEntry> listOf(Dashboard dashboard, RegionCatalog catalog) {
+    /**
+     * @param allTeams the emissions of all teams by location
+     * @param byTeam   those of each team, by team ID
+     */
+    static List<TeamListEntry> listOf(Dashboard dashboard, EmissionsByLocation allTeams,
+                                      Map<Long, EmissionsByLocation> byTeam) {
         List<TeamListEntry> entries = new ArrayList<>();
-        entries.add(ofAllTeams(dashboard, catalog));
+        entries.add(ofAllTeams(dashboard, allTeams));
         dashboard.leaderboard().teams().stream()
-                .map(team -> of(team, catalog))
+                .map(team -> of(team, byTeam.get(team.team().id())))
                 .forEach(entries::add);
         return entries;
     }
 
-    static TeamListEntry ofAllTeams(Dashboard dashboard, RegionCatalog catalog) {
+    private static TeamListEntry ofAllTeams(Dashboard dashboard, EmissionsByLocation byLocation) {
         CompanySummary summary = dashboard.summary();
         List<Emissions> emissions = dashboard.leaderboard().teams().stream()
                 .map(RankedTeam::emissions)
@@ -72,18 +75,18 @@ public record TeamListEntry(
                 Format.co2(hasData ? summary.totalCo2Kg() : null),
                 TeamCard.Reduction.of(summary.reductionPercent()),
                 providersOf(emissions),
-                breakdownOf(summary.regions(), catalog),
+                breakdownOf(byLocation),
                 hasData);
     }
 
-    static TeamListEntry of(RankedTeam ranked, RegionCatalog catalog) {
+    private static TeamListEntry of(RankedTeam ranked, EmissionsByLocation byLocation) {
         TeamInfo team = ranked.team();
         return new TeamListEntry(team.id(), ranked.rank(), TeamCard.rankClass(ranked.rank()),
                 team.name(), TeamCard.iconOf(team),
                 Format.co2(ranked.emissions().totalCo2Kg()),
                 TeamCard.Reduction.of(ranked.reductionPercent()),
                 providersOf(List.of(ranked.emissions())),
-                breakdownOf(ranked.regions(), catalog),
+                breakdownOf(byLocation),
                 ranked.emissions().totalCo2Kg() != null);
     }
 
@@ -100,22 +103,21 @@ public record TeamListEntry(
                     .filter(Objects::nonNull)
                     .toList();
             if (!values.isEmpty()) {
-                totals.add(new ProviderTotal(name(provider),
+                totals.add(new ProviderTotal(provider.label,
                         Format.co2(values.stream().mapToDouble(Double::doubleValue).sum())));
             }
         }
         return totals;
     }
 
-    private static List<LocationGroup> breakdownOf(EmissionsByRegion regions, RegionCatalog catalog) {
-        EmissionsByLocation emissions = EmissionsByLocation.of(regions, catalog);
+    private static List<LocationGroup> breakdownOf(EmissionsByLocation emissions) {
         List<LocationGroup> groups = new ArrayList<>();
         for (LocationEmissions location : emissions.locations()) {
             boolean several = location.regions().size() > 1;
             groups.add(new LocationGroup(location.location().id(), location.location().name(),
                     Format.co2(location.co2Kg()),
                     location.regions().stream()
-                            .map(region -> new RegionRow(name(region.provider()), region.code(),
+                            .map(region -> new RegionRow(region.provider().label, region.code(),
                                     several ? Format.co2(region.co2Kg()) : null))
                             .toList()));
         }
@@ -134,16 +136,8 @@ public record TeamListEntry(
                 Format.co2(co2KgByProvider.values().stream().mapToDouble(Double::doubleValue).sum()),
                 co2KgByProvider.entrySet().stream()
                         .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
-                        .map(entry -> new RegionRow(name(entry.getKey()), null,
+                        .map(entry -> new RegionRow(entry.getKey().label, null,
                                 several ? Format.co2(entry.getValue()) : null))
                         .toList()));
-    }
-
-    static String name(CloudProvider provider) {
-        return switch (provider) {
-            case AWS -> "AWS";
-            case AZURE -> "Azure";
-            case GCP -> "GCP";
-        };
     }
 }

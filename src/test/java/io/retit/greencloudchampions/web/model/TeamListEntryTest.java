@@ -2,7 +2,6 @@ package io.retit.greencloudchampions.web.model;
 
 import io.retit.greencloudchampions.emissions.Emissions;
 import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
-import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissions;
 import io.retit.greencloudchampions.region.RegionCatalog;
@@ -169,6 +168,6 @@ class TeamListEntryTest {
 
     private static List<TeamListEntry> listOf(TeamEmissions... teams) {
         LeaderboardCalculator calculator = new LeaderboardCalculator(PERIOD, List.of(PREVIOUS, PERIOD), List.of(teams));
-        return TeamListEntry.listOf(new Dashboard(calculator.summary(), calculator.leaderboard(Map.of())), CATALOG);
+        return MapPage.of(calculator.dashboard(Map.of()), CATALOG).teams();
     }
 }

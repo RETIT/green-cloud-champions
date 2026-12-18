@@ -158,6 +158,22 @@ class LeaderboardCalculatorTest {
         assertNull(summary.reductionPercent());
     }
 
+    @Test
+    void dashboard_hasTheSummaryAndTheLeaderboard() {
+        LeaderboardCalculator calculator = calculator(
+                team(1, Map.of(PERIOD, Emissions.ofProviders(10.0, 5.0, null)),
+                        List.of(new Region(AWS, "eu-central-1", 10))),
+                team(2, Map.of(PREVIOUS, total(5), PERIOD, total(4)),
+                        List.of(new Region(AWS, "eu-central-1", 3))));
+        Map<Long, List<AwardedAchievement>> achievements = Map.of(2L, List.of(new AwardedAchievement(
+                1L, AchievementType.CUSTOM, "Hero", null, null, null, PERIOD, null, null, null)));
+
+        Dashboard dashboard = calculator.dashboard(achievements);
+
+        assertEquals(calculator.summary(), dashboard.summary());
+        assertEquals(calculator.leaderboard(achievements), dashboard.leaderboard());
+    }
+
     private static LeaderboardCalculator calculator(TeamEmissions... teams) {
         return new LeaderboardCalculator(PERIOD, List.of(PREVIOUS, PERIOD), List.of(teams));
     }

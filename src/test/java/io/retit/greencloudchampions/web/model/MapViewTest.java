@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.retit.greencloudchampions.emissions.Emissions;
 import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
-import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissions;
 import io.retit.greencloudchampions.region.RegionCatalog;
@@ -158,7 +157,7 @@ class MapViewTest {
 
     private static MapView mapOf(List<TeamEmissions> teams) {
         LeaderboardCalculator calculator = new LeaderboardCalculator(PERIOD, List.of(PREVIOUS, PERIOD), teams);
-        return MapView.of(new Dashboard(calculator.summary(), calculator.leaderboard(Map.of())), CATALOG);
+        return MapPage.of(calculator.dashboard(Map.of()), CATALOG).map();
     }
 
     private static String frankfurtRegions(JsonNode selections, String selection) {

@@ -109,7 +109,7 @@ public class DemoDataService {
         Map<Long, List<AwardedAchievement>> achievementsByTeam = TEAMS.stream()
                 .collect(Collectors.toMap(team -> team.info().id(),
                         team -> toAchievements(team, period, emissionsByTeam)));
-        return new Dashboard(calculator.summary(), calculator.leaderboard(achievementsByTeam));
+        return calculator.dashboard(achievementsByTeam);
     }
 
     private static TeamEmissions toTeamEmissions(DemoTeam team, String period, Map<String, Emissions> byPeriod) {
