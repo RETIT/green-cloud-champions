@@ -312,15 +312,17 @@ curl -X POST http://localhost:8080/api/admin/teams/1/achievements \
 curl -X POST http://localhost:8080/api/admin/pages/rebuild
 ```
 
-The team IDs are listed by `GET /api/leaderboard/teams`.
+Both sync endpoints answer `409 Conflict` without syncing while another sync is
+running. The team IDs are listed by `GET /api/leaderboard/teams`.
 
 ## Pages
 
 The pages are rendered on the server with Qute and kept in memory, so a request
 only gets the finished HTML. A few Lit components add the history chart and the
-tooltips of the trend lines and the map. Everything else works without
-JavaScript. The pages contain no user data and are the same for everyone with
-the role `user`:
+tooltips of the trend lines and the map, and show the team selected in the list
+on the map. Everything else works without JavaScript, but the map then always
+shows all teams. The pages contain no user data and are the same for everyone
+with the role `user`:
 
 - `/` and `/map` show the latest month that all teams have data for.
 - `/?period=2026-03` and `/map?period=2026-03` show another month with data.
@@ -356,6 +358,11 @@ container runtime or Node.js.
   provider of the team has published it. Achievements are only evaluated once
   every team has it. Before the 25th, the previous month is often not
   available yet.
+- **Emissions count as "Region unknown" next to the map:** Either the provider
+  delivered no region for them, or the region is missing from the catalog in
+  [`regions.json`](src/main/resources/map/regions.json). The sync logs a warning
+  with the missing codes. Once they are added and the application is rebuilt,
+  the stored emissions show up on the map without a new sync.
 
 ## Project layout
 
@@ -364,6 +371,7 @@ src/main/java/io/retit/greencloudchampions/
   ApplicationStartup    team setup, then the startup sync
   team/                 teams and their cloud projects, set up from the teams file
   emissions/            monthly emissions, reporting periods and reductions
+  region/               the providers' regions and their locations on the world map
   sync/                 monthly sync of the emissions into the database
     provider/           cloud provider clients of AWS (SDK), Azure and GCP
   achievement/          achievements and the rules they are awarded by
@@ -373,12 +381,13 @@ src/main/java/io/retit/greencloudchampions/
   api/                  REST API (/api/leaderboard, /api/admin) and its JSON
   web/                  the pages (/, /map, /demo): endpoints and cache
     render/             Qute templates, page layout, scripts and styles
-    model/              what the templates show: summary, team cards, map bubbles, badges
+    model/              what the templates show: summary, team cards, world map, badges
     format/             numbers, periods, trends, colors and JSON as text
 src/main/resources/
   application.yaml      configuration of all profiles
   sample-teams.yaml     teams of dev mode and tests
   db/migration/         Flyway schema
+  map/                  outline of the world map and the catalog of the providers' regions
   templates/            Qute templates of the pages
 src/main/webui/         styles and Lit + TypeScript components of the pages (Vite)
 ```

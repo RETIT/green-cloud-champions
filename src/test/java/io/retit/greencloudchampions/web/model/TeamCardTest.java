@@ -3,6 +3,7 @@ package io.retit.greencloudchampions.web.model;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
 import io.retit.greencloudchampions.leaderboard.HistoryPoint;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
 import io.retit.greencloudchampions.team.TeamInfo;
@@ -20,7 +21,7 @@ class TeamCardTest {
     @Test
     void showsTheTeamAndItsEmissions() {
         TeamCard card = TeamCard.of(new RankedTeam(2, new TeamInfo(1L, "Alpha", "#4CAF50", "🌱"),
-                Emissions.ofProviders(1.0, 20.0, 3000.0), 4000.0, 24.5, 12.345,
+                Emissions.ofProviders(1.0, 20.0, 3000.0), 4000.0, 24.5, 12.345, EmissionsByRegion.NONE,
                 List.of(), List.of(new HistoryPoint("2026-03", Emissions.ofProviders(1.0, null, 2.5)))));
 
         assertEquals("rank-2", card.rankClass());
@@ -36,7 +37,7 @@ class TeamCardTest {
     @Test
     void withoutData_showsThatItIsMissing() {
         TeamCard card = TeamCard.of(new RankedTeam(4, new TeamInfo(1L, "Alpha", "#4CAF50", null),
-                Emissions.NONE, null, null, null,
+                Emissions.NONE, null, null, null, EmissionsByRegion.NONE,
                 List.of(), List.of(new HistoryPoint("2026-02", Emissions.NONE), new HistoryPoint("2026-03", Emissions.NONE))));
 
         assertEquals("", card.rankClass());

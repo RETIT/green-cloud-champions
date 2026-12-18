@@ -2,6 +2,7 @@ package io.retit.greencloudchampions.leaderboard;
 
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
 import io.retit.greencloudchampions.team.TeamInfo;
 
 import java.util.List;
@@ -18,7 +19,7 @@ import java.util.List;
  */
 public record RankedTeam(
         int rank, TeamInfo team, Emissions emissions,
-        Double previousCo2Kg, Double reductionPercent, Double companySharePercent,
+        Double previousCo2Kg, Double reductionPercent, Double companySharePercent, EmissionsByRegion regions,
         List<AwardedAchievement> achievements, List<HistoryPoint> history
 ) {
 }

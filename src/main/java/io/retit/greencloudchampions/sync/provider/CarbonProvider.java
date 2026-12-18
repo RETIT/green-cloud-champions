@@ -12,7 +12,21 @@ import java.util.function.Function;
 /** Fetches the carbon emissions of one cloud provider's projects. */
 public interface CarbonProvider {
 
-    record CarbonData(String projectId, double co2Kg) {}
+    /**
+     * @param co2KgByRegion the part of {@code co2Kg} whose region is known, by region code
+     *                      as the provider delivers it; the rest has no known region
+     */
+    record CarbonData(String projectId, double co2Kg, Map<String, Double> co2KgByRegion) {
+
+        public CarbonData {
+            co2KgByRegion = Map.copyOf(co2KgByRegion);
+        }
+
+        /** For providers that don't deliver regions. */
+        public CarbonData(String projectId, double co2Kg) {
+            this(projectId, co2Kg, Map.of());
+        }
+    }
 
     /**
      * Fetches the emissions of {@code projects}, all of this provider, in each period of

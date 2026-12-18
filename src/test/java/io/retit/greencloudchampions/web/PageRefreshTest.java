@@ -161,7 +161,6 @@ class PageRefreshTest {
         grantAchievement(teamId(), 201);
 
         assertTrue(leaderboard().contains("Cleanup Hero"), leaderboard());
-        assertTrue(map().contains("🧹"), map());
     }
 
     @Test

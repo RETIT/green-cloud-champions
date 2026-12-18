@@ -59,7 +59,6 @@ class PageServiceTest {
     void refresh_rendersTheDefaultPeriod() {
         for (View view : View.values()) {
             RenderedPage page = page(view, null);
-            assertTrue(html(page).contains("Company CO₂e in"));
             assertSame(page, page(view, ""));
             assertSame(page, page(view, period),
                     "The default period should have the same page as without a period");

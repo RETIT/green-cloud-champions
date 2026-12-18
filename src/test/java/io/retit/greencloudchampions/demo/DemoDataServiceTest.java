@@ -3,14 +3,19 @@ package io.retit.greencloudchampions.demo;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.Periods;
+import io.retit.greencloudchampions.leaderboard.CompanySummary;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.HistoryPoint;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
+import io.retit.greencloudchampions.team.CloudProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -39,6 +44,23 @@ class DemoDataServiceTest {
         List<RankedTeam> teams = dashboard.leaderboard().teams();
         assertEquals(100, teams.stream().mapToDouble(RankedTeam::companySharePercent).sum(), 1e-9);
         assertTrue(teams.stream().allMatch(team -> team.reductionPercent() != null));
+    }
+
+    @Test
+    void regionsAndUnknown_addUpToTheTotals() {
+        Dashboard dashboard = demoDataService.getDashboard(PERIOD);
+
+        for (RankedTeam team : dashboard.leaderboard().teams()) {
+            for (CloudProvider provider : CloudProvider.values()) {
+                assertEquals(team.emissions().co2KgOf(provider), co2KgOf(team.regions(), provider), 1e-9,
+                        team.team().name() + " at " + provider);
+            }
+        }
+        CompanySummary summary = dashboard.summary();
+        assertEquals(summary.totalCo2Kg(), Arrays.stream(CloudProvider.values())
+                .mapToDouble(provider -> co2KgOf(summary.regions(), provider))
+                .sum(), 1e-9);
+        assertFalse(summary.regions().unknownCo2Kg().isEmpty(), "Some emissions should have no known region");
     }
 
     @Test
@@ -209,6 +231,14 @@ class DemoDataServiceTest {
         return dashboard.leaderboard().teams().stream()
                 .filter(team -> team.team().name().equals(name))
                 .findFirst().orElseThrow();
+    }
+
+    private static double co2KgOf(EmissionsByRegion byRegion, CloudProvider provider) {
+        return byRegion.regions().stream()
+                .filter(region -> region.provider() == provider)
+                .mapToDouble(Region::co2Kg)
+                .sum()
+                + byRegion.unknownCo2Kg().getOrDefault(provider, 0.0);
     }
 
     private List<Double> totals() {

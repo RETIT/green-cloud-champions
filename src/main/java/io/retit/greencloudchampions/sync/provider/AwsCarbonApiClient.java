@@ -41,6 +41,9 @@ public class AwsCarbonApiClient {
     /** Location-based. AWS also reports market-based emissions, so summing all would count them twice. */
     private static final EmissionsType EMISSIONS_TYPE = EmissionsType.TOTAL_LBM_CARBON_EMISSIONS;
 
+    /** The key of the emissions without a region in {@link #getEstimatedEmissions}. */
+    public static final String NO_REGION = "";
+
     @Inject
     CloudProvidersConfig config;
 
@@ -68,25 +71,28 @@ public class AwsCarbonApiClient {
      * The estimated emissions of {@code accountIds} (not empty) in each month from
      * {@code first} to {@code last}, both inclusive.
      *
-     * @return metric tons of CO2e by month and account ID; months and accounts without
-     *         data are missing
+     * @return metric tons of CO2e by month, account ID and region code (e.g.
+     *         eu-central-1), those of rows without a region under {@link #NO_REGION};
+     *         months and accounts without data are missing
      */
-    public Map<YearMonth, Map<String, Double>> getEstimatedEmissions(List<String> accountIds,
-                                                                     YearMonth first, YearMonth last) {
+    public Map<YearMonth, Map<String, Map<String, Double>>> getEstimatedEmissions(List<String> accountIds,
+                                                                                  YearMonth first, YearMonth last) {
         GetEstimatedCarbonEmissionsRequest request = GetEstimatedCarbonEmissionsRequest.builder()
                 // The end of the time period is exclusive
                 .timePeriod(period -> period.start(startOf(first)).end(startOf(last.plusMonths(1))))
                 .filterBy(filter -> filter.dimensions(Map.of(Dimension.USAGE_ACCOUNT_ID, accountIds)))
-                .groupBy(Dimension.USAGE_ACCOUNT_ID)
+                .groupBy(Dimension.USAGE_ACCOUNT_ID, Dimension.REGION)
                 .granularity(TimeGranularity.MONTHLY)
                 .build();
 
-        Map<YearMonth, Map<String, Double>> metricTonsByMonth = new HashMap<>();
+        Map<YearMonth, Map<String, Map<String, Double>>> metricTonsByMonth = new HashMap<>();
         for (EstimatedCarbonEmissions row : client.getEstimatedCarbonEmissionsPaginator(request).results()) {
             Emissions emissions = row.emissionsValues().get(EMISSIONS_TYPE);
             if (emissions != null) {
                 metricTonsByMonth.computeIfAbsent(monthOf(row), month -> new HashMap<>())
-                        .merge(row.dimensionsValues().get(Dimension.USAGE_ACCOUNT_ID), emissions.value(), Double::sum);
+                        .computeIfAbsent(row.dimensionsValues().get(Dimension.USAGE_ACCOUNT_ID),
+                                accountId -> new HashMap<>())
+                        .merge(regionOf(row), emissions.value(), Double::sum);
             }
         }
         return metricTonsByMonth;
@@ -98,5 +104,10 @@ public class AwsCarbonApiClient {
 
     private static YearMonth monthOf(EstimatedCarbonEmissions row) {
         return YearMonth.from(row.timePeriod().start().atZone(ZoneOffset.UTC));
+    }
+
+    private static String regionOf(EstimatedCarbonEmissions row) {
+        String region = row.dimensionsValues().get(Dimension.REGION);
+        return region == null || region.isBlank() ? NO_REGION : region;
     }
 }

@@ -26,17 +26,15 @@
 
   /* Medals */
   --retit-gold: #ffd700;
-  /*--retit-gold: linear-gradient(rgb(254, 225, 129) 0%, rgb(255, 190, 100) 100%);*/
   --retit-gold-text: #9a7b00;
   --retit-silver: #c0c0c0;
-  /*--retit-silver: linear-gradient(rgb(236, 236, 236) 0%, rgb(203, 203, 203) 100%)*/
   --retit-bronze: #cc9966;
-  /*--retit-bronze: linear-gradient(rgb(247, 203, 186) 0%, rgb(233, 185, 166) 100%);*/
   --retit-bronze-text: #7a3b1a;
 
   /* World map */
   --retit-map-land: #dbf1bf;
   --retit-map-ocean: #e8f4fb;
+  --retit-map-dot: #568139;
 
   /* Cloud providers (charts) */
   --provider-aws: #eb6834;
@@ -82,6 +80,7 @@
     /* World map */
     --retit-map-land: #2b3b24;
     --retit-map-ocean: #15212a;
+    --retit-map-dot: #9ccc65;
 
     /* Cloud providers (charts) */
     --provider-aws: #d95926;

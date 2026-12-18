@@ -37,9 +37,13 @@ public class AdminResource {
     @Path("/sync")
     @Operation(summary = "Trigger carbon data sync",
                description = "Fetches the carbon data of the last carbon.sync.months months, ending at the "
-                       + "previous month, from all enabled cloud providers.")
+                       + "previous month, from all enabled cloud providers. Answers 409 while another sync "
+                       + "is running.")
     public Response triggerSync() {
-        PeriodRange range = carbonSyncService.syncRecentPeriods();
+        PeriodRange range = carbonSyncService.recentPeriods();
+        if (!carbonSyncService.trySyncRange(range)) {
+            return syncAlreadyRunning();
+        }
         return Response.accepted()
                 .entity(new MessageResponse("Sync triggered for periods: " + range))
                 .build();
@@ -47,7 +51,8 @@ public class AdminResource {
 
     @POST
     @Path("/sync/{period}")
-    @Operation(summary = "Trigger carbon data sync for a specific period")
+    @Operation(summary = "Trigger carbon data sync for a specific period",
+               description = "Answers 409 while another sync is running.")
     public Response triggerSyncForPeriod(@PathParam("period") String period) {
         YearMonth month;
         try {
@@ -57,9 +62,17 @@ public class AdminResource {
                     .entity(new MessageResponse("Invalid period format. Use YYYY-MM."))
                     .build();
         }
-        carbonSyncService.syncRange(PeriodRange.of(month));
+        if (!carbonSyncService.trySyncRange(PeriodRange.of(month))) {
+            return syncAlreadyRunning();
+        }
         return Response.accepted()
                 .entity(new MessageResponse("Sync triggered for period: " + month))
+                .build();
+    }
+
+    private static Response syncAlreadyRunning() {
+        return Response.status(Response.Status.CONFLICT)
+                .entity(new MessageResponse("A carbon data sync is already running. Try again once it is done."))
                 .build();
     }
 

@@ -17,9 +17,11 @@ import io.retit.greencloudchampions.achievement.Achievement;
 import io.retit.greencloudchampions.achievement.AchievementEvaluation;
 import io.retit.greencloudchampions.achievement.AchievementType;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.leaderboard.LeaderboardService;
+import io.retit.greencloudchampions.team.CloudProvider;
 import io.retit.greencloudchampions.team.Team;
 import io.retit.greencloudchampions.web.render.View;
 import jakarta.inject.Inject;
@@ -35,8 +37,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.*;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
 import static io.restassured.RestAssured.given;
@@ -110,31 +112,85 @@ class PageResourceTest {
     void map_showsTheDefaultPeriod() {
         String html = getHtml("/map");
 
-        assertTrue(html.contains("Company CO₂e in " + format(period)), html);
-        assertTrue(html.contains("Carbon Footprint World Map"));
-        assertEquals(4, html.split("<g class=\"team-bubble\"", -1).length - 1);
-        assertEquals(4, html.split("<template ", -1).length - 1);
-        assertEquals(1, html.split("class=\"pulse-ring\"", -1).length - 1, "Only the best team's bubble");
+        assertTrue(html.contains("Carbon Footprint World Map"), html);
+        assertTrue(html.contains("<div class=\"section-meta\">" + format(period) + "</div>"), html);
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map\" aria-current=\"page\">"));
+        assertEquals(List.of(), dotsOf(html));
+        assertTrue(html.contains("<p class=\"map-note\">There is no regional data for " + format(period)), html);
     }
 
     @Test
-    void map_hasATooltipForEachBubble() {
-        Map<String, String> bubbles = namesByRank(
-                "<g class=\"team-bubble\" data-rank=\"(\\d+)\">.*?<text class=\"team-label\"[^>]*>(.*?)</text>");
-        // The icon, then the name
-        Map<String, String> tooltips = namesByRank(
-                "<template data-rank=\"(\\d+)\">.*?<div class=\"tooltip-name\">\\S+ (.*?)</div>");
+    void map_hasADotPerLocationWithEmissions() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            createRegionEntry(entryOf("Team Alpha"), "eu-central-1", 30);
+            createRegionEntry(entryOf("Team Alpha"), "global", 15);
+            createRegionEntry(entryOf("Team Beta"), "us-east-1", 237.5);
+            createRegionEntry(entryOf("Team Gamma"), "eu-central-1", 8);
+            createRegionEntry(entryOf("Team Gamma"), "ap-northeast-1", 9.5);
+        });
+        assertTrue(pageService.refresh());
 
-        assertEquals(Set.of("1", "2", "3", "4"), bubbles.keySet());
-        assertEquals("Team Alpha", bubbles.get("1"));
-        assertEquals(bubbles, tooltips);
+        String html = getHtml("/map");
+
+        // Of the 950 kg: Virginia 25%, Frankfurt 4%, Tokyo 1%, which is below the minimum size
+        assertEquals(List.of("virginia 12.5", "frankfurt 5.0", "tokyo 3.0"), dotsOf(html));
+        assertTrue(html.contains("data-name=\"Frankfurt\""), html);
+        assertTrue(html.contains("<title>Frankfurt: eu-central-1</title>"), html);
+        assertTrue(html.contains("<span class=\"map-caption\">All teams</span>"), html);
+        assertTrue(html.contains("<span class=\"map-not-shown\">665 kg (70.0%) not shown: "
+                + "global or region unknown</span>"), html);
+        assertFalse(html.contains("class=\"map-note\""), html);
     }
 
-    /** The first group of each match, the rank, to the second one, the team's name. */
-    private static Map<String, String> namesByRank(String regex) {
-        return Pattern.compile(regex, Pattern.DOTALL).matcher(getHtml("/map")).results()
-                .collect(Collectors.toMap(match -> match.group(1), match -> match.group(2)));
+    @Test
+    void map_listsAllTeamsThenEachTeamWithItsRegions() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            createRegionEntry(entryOf("Team Alpha"), "eu-central-1", 30);
+            createRegionEntry(entryOf("Team Alpha"), "global", 15);
+        });
+        assertTrue(pageService.refresh());
+
+        List<MatchResult> entries = Pattern.compile(
+                        "<details class=\"team-entry[^\"]*\" name=\"map-team\" data-selection=\"(\\w+)\"( open)?>(.*?)</details>",
+                        Pattern.DOTALL)
+                .matcher(getHtml("/map")).results().toList();
+
+        assertEquals(5, entries.size(), "All teams, then the 4 teams");
+        List<String> selections = entries.stream().map(entry -> entry.group(1)).toList();
+        assertEquals("all", selections.getFirst());
+        assertEquals(teamId("Team Alpha"), selections.get(1));
+        assertEquals(5, Set.copyOf(selections).size(), "One of its own for each entry: " + selections);
+        assertTrue(entries.stream().allMatch(entry -> entry.group(2) == null), "None should be open");
+        String all = entries.get(0).group(3);
+        assertTrue(all.contains("<span class=\"team-name\">All teams</span>"), all);
+        assertTrue(all.contains("<span class=\"entry-total\">950 kg</span>"), all);
+        String alpha = entries.get(1).group(3);
+        assertTrue(alpha.contains("<span class=\"team-name\">Team Alpha</span>"), alpha);
+        assertTrue(alpha.contains("<span>AWS 50 kg</span>"), alpha);
+        assertTrue(alpha.contains("<tbody data-location=\"frankfurt\">"), alpha);
+        List<String> rows = Pattern.compile("<th scope=\"row(?:group)?\">(.*?)</th>\\s*<td>(.*?)</td>")
+                .matcher(alpha).results()
+                .map(row -> row.group(1) + " | " + row.group(2))
+                .toList();
+        assertEquals(List.of(
+                "Frankfurt | 30 kg",
+                "<span class=\"provider\">AWS</span> <code>eu-central-1</code> | ",
+                "Global (not region-specific) | 15 kg",
+                "<span class=\"provider\">AWS</span> | ",
+                "Region unknown | 5.0 kg",
+                "<span class=\"provider\">AWS</span> | "), rows);
+    }
+
+    /** E.g. "frankfurt 5.0", the location and radius of each dot, in the order they are drawn. */
+    private static List<String> dotsOf(String html) {
+        return Pattern.compile("<circle class=\"map-dot\" data-location=\"([^\"]+)\"[^>]* r=\"([^\"]+)\">")
+                .matcher(html).results()
+                .map(dot -> dot.group(1) + " " + dot.group(2))
+                .toList();
+    }
+
+    private CarbonEntry entryOf(String teamName) {
+        return CarbonEntry.find("team.name = ?1 and period = ?2", teamName, period).firstResult();
     }
 
     @Test
@@ -145,7 +201,8 @@ class PageResourceTest {
         assertTrue(html.contains("400 kg"), "The total, 4 × 100 kg");
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map?period=" + older + "\">"),
                 "The other view should show the same period");
-        assertTrue(getHtml("/map?period=" + older).contains("Company CO₂e in " + format(older)));
+        assertTrue(getHtml("/map?period=" + older)
+                .contains("<div class=\"section-meta\">" + format(older) + "</div>"));
     }
 
     @Test
@@ -300,7 +357,8 @@ class PageResourceTest {
                 .header("ETag", (String) null)
                 .body(containsString(message))
                 .body(containsString("href=\"/\""))
-                .body(not(containsString("Company CO₂e")));
+                .body(not(containsString("Company CO₂e")))
+                .body(not(containsString("Carbon Footprint World Map")));
     }
 
     @Test
@@ -336,6 +394,8 @@ class PageResourceTest {
         String map = getHtml("/demo/map");
         assertTrue(map.contains("Demo data:"));
         assertTrue(map.contains("Carbon Footprint World Map"));
+        assertTrue(map.contains("<code>eu-central-1</code>"), map);
+        assertTrue(map.contains("Global (not region-specific)"), map);
 
         assertFalse(getHtml("/").contains("Demo data:"));
     }
@@ -354,6 +414,11 @@ class PageResourceTest {
         getHtml("/demo/map");
 
         assertEquals(before, counts());
+    }
+
+    private static String teamId(String name) {
+        return QuarkusTransaction.requiringNew().call(() ->
+                Team.<Team>find("name", name).firstResult().id.toString());
     }
 
     private static List<Long> counts() {
@@ -390,6 +455,15 @@ class PageResourceTest {
     private static String format(String period) {
         Month month = Periods.toYearMonth(period).getMonth();
         return month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + period.substring(0, 4);
+    }
+
+    private static void createRegionEntry(CarbonEntry entry, String region, double co2Kg) {
+        CarbonRegionEntry regionEntry = new CarbonRegionEntry();
+        regionEntry.entry = entry;
+        regionEntry.provider = CloudProvider.AWS;
+        regionEntry.region = region;
+        regionEntry.co2Kg = co2Kg;
+        regionEntry.persist();
     }
 
     private static void createEntry(Team team, String period, double totalCo2Kg) {

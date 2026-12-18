@@ -1,5 +1,9 @@
 package io.retit.greencloudchampions.emissions;
 
+import io.retit.greencloudchampions.team.CloudProvider;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -20,8 +24,22 @@ public record Emissions(Double totalCo2Kg, Double awsCo2Kg, Double azureCo2Kg, D
         return new Emissions(totalCo2Kg, awsCo2Kg, azureCo2Kg, gcpCo2Kg);
     }
 
+    /** Rounded to the 4 decimals that the database stores. */
+    public static double roundAsStored(double co2Kg) {
+        return BigDecimal.valueOf(co2Kg).setScale(4, RoundingMode.HALF_UP).doubleValue();
+    }
+
     public static Emissions of(CarbonEntry entry) {
         return new Emissions(entry.totalCo2Kg, entry.awsCo2Kg, entry.azureCo2Kg, entry.gcpCo2Kg);
+    }
+
+    /** Null without data from {@code provider}. */
+    public Double co2KgOf(CloudProvider provider) {
+        return switch (provider) {
+            case AWS -> awsCo2Kg;
+            case AZURE -> azureCo2Kg;
+            case GCP -> gcpCo2Kg;
+        };
     }
 
     public void copyTo(CarbonEntry entry) {

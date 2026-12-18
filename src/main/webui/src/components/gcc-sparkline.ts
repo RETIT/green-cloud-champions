@@ -32,16 +32,14 @@ export class GccSparkline extends LitElement {
   }
 
   override updated() {
-    // A popover in the top layer, so that cards with overflow: hidden don't clip it
     const tooltip = this._tooltip;
-    if (this._hovered === null) {
-      if (tooltip.matches(":popover-open")) tooltip.hidePopover();
-      return;
+    if (this._hovered) {
+      const rect = this.getBoundingClientRect();
+      tooltip.style.left = `${rect.left + (this._hovered.x / 100) * rect.width}px`;
+      tooltip.style.top = `${rect.top}px`;
     }
-    const rect = this.getBoundingClientRect();
-    tooltip.style.left = `${rect.left + (this._hovered.x / 100) * rect.width}px`;
-    tooltip.style.top = `${rect.top}px`;
-    if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+    // A popover in the top layer, so that cards with overflow: hidden don't clip it
+    tooltip.togglePopover(this._hovered !== null);
   }
 
   override render() {

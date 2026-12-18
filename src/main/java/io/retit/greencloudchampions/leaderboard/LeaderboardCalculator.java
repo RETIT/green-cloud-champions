@@ -2,6 +2,8 @@ package io.retit.greencloudchampions.leaderboard;
 
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.emissions.Reductions;
 import io.retit.greencloudchampions.team.TeamInfo;
@@ -22,8 +24,11 @@ import java.util.function.Function;
  */
 public record LeaderboardCalculator(String period, List<String> historyPeriods, List<TeamEmissions> teams) {
 
-    /** @param byPeriod at least of the history, the calculator's period and the one before */
-    public record TeamEmissions(TeamInfo team, Map<String, Emissions> byPeriod) {
+    /**
+     * @param byPeriod at least of the history, the calculator's period and the one before
+     * @param regions  those of the calculator's period
+     */
+    public record TeamEmissions(TeamInfo team, Map<String, Emissions> byPeriod, List<Region> regions) {
 
         boolean hasDataIn(String period) {
             return byPeriod.containsKey(period);
@@ -37,6 +42,12 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
         Double totalIn(String period) {
             return in(period).totalCo2Kg();
         }
+    }
+
+    /** The {@link #summary()} and the {@link #leaderboard}, which share each team's regions. */
+    public Dashboard dashboard(Map<Long, List<AwardedAchievement>> achievementsByTeam) {
+        Leaderboard leaderboard = leaderboard(achievementsByTeam);
+        return new Dashboard(summary(leaderboard.teams().stream().map(RankedTeam::regions).toList()), leaderboard);
     }
 
     /** Lowest emissions rank first, teams without data for the period at the bottom. */
@@ -56,6 +67,11 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
     }
 
     public CompanySummary summary() {
+        return summary(teams.stream().map(this::regionsOf).toList());
+    }
+
+    /** @param teamRegions those of every team */
+    private CompanySummary summary(List<EmissionsByRegion> teamRegions) {
         double total = companyTotal();
         // Only the teams with data for this period, so the comparison is like for like
         double previousTotal = teams.stream()
@@ -66,6 +82,7 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
                 .sum();
 
         return new CompanySummary(period, total,
+                EmissionsByRegion.sum(teamRegions),
                 previousTotal > 0 ? previousTotal : null,
                 Reductions.fromPrevious(period, previousTotal, total),
                 teams.size(),
@@ -90,10 +107,15 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
                 previous,
                 Reductions.fromPrevious(period, previous, total),
                 companyTotal > 0 && total != null ? total / companyTotal * 100.0 : null,
+                regionsOf(team),
                 achievements,
                 historyPeriods.stream()
                         .map(p -> new HistoryPoint(p, team.in(p)))
                         .toList());
+    }
+
+    private EmissionsByRegion regionsOf(TeamEmissions team) {
+        return EmissionsByRegion.of(team.in(period), team.regions());
     }
 
     private Emissions companyEmissions(String historyPeriod) {

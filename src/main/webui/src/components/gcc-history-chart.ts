@@ -72,14 +72,6 @@ export class GccHistoryChart extends LitElement {
     this._renderChart();
   }
 
-  /** Index of the top-most dataset with a value in the given bar. */
-  private _topDataset(dataIndex: number): number {
-    for (let i = PROVIDERS.length - 1; i >= 0; i--) {
-      if (this.history[dataIndex]?.[PROVIDERS[i].key]) return i;
-    }
-    return -1;
-  }
-
   /**
    * (Re)creates the chart. Chart.js draws on a canvas, so the theme tokens are
    * resolved to concrete colors here and again whenever the color scheme changes.
@@ -89,16 +81,20 @@ export class GccHistoryChart extends LitElement {
     const style = getComputedStyle(this);
     const token = (name: string) => style.getPropertyValue(name).trim();
     const surface = token("--retit-surface");
+    const text = token("--retit-text");
     const muted = token("--retit-text-light");
+    const border = token("--retit-border");
     const font = { family: token("--retit-font"), size: 11 };
 
-    const isTop = (ctx: ScriptableContext<"bar">) =>
-      ctx.datasetIndex === this._topDataset(ctx.dataIndex);
+    /** Of the top-most dataset with a value in the bar. */
+    const isTop = ({ datasetIndex, dataIndex }: ScriptableContext<"bar">) =>
+      datasetIndex ===
+      PROVIDERS.findLastIndex(({ key }) => this.history[dataIndex]?.[key]);
 
     this._chart = new Chart(this._canvas, {
       type: "bar",
       data: {
-        labels: this.history.map((p) => p.period),
+        labels: this.history.map((p) => formatPeriod(p.period)),
         datasets: PROVIDERS.map((provider) => ({
           label: provider.label,
           data: this.history.map((p) => p[provider.key] ?? null),
@@ -107,12 +103,12 @@ export class GccHistoryChart extends LitElement {
           maxBarThickness: 48,
           // Square at the baseline, rounded data-end on the top-most segment,
           // and a surface-colored gap between stacked segments.
-          borderRadius: (ctx: ScriptableContext<"bar">) =>
+          borderRadius: (ctx) =>
             isTop(ctx)
               ? { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 }
               : 0,
           borderSkipped: false,
-          borderWidth: (ctx: ScriptableContext<"bar">) =>
+          borderWidth: (ctx) =>
             isTop(ctx) ? 0 : { top: 2 },
           borderColor: surface,
         })),
@@ -126,18 +122,14 @@ export class GccHistoryChart extends LitElement {
           x: {
             stacked: true,
             grid: { display: false },
-            border: { color: token("--retit-border") },
-            ticks: {
-              color: muted,
-              font,
-              callback: (_, i) => formatPeriod(this.history[i]?.period ?? ""),
-            },
+            border: { color: border },
+            ticks: { color: muted, font },
           },
           y: {
             stacked: true,
             beginAtZero: true,
             border: { display: false },
-            grid: { color: token("--retit-border") },
+            grid: { color: border },
             ticks: {
               color: muted,
               font,
@@ -152,7 +144,7 @@ export class GccHistoryChart extends LitElement {
             position: "top",
             align: "end",
             labels: {
-              color: token("--retit-text"),
+              color: text,
               font,
               boxWidth: 10,
               boxHeight: 10,
@@ -162,10 +154,10 @@ export class GccHistoryChart extends LitElement {
           },
           tooltip: {
             backgroundColor: surface,
-            titleColor: token("--retit-text"),
-            bodyColor: token("--retit-text"),
-            footerColor: token("--retit-text"),
-            borderColor: token("--retit-border"),
+            titleColor: text,
+            bodyColor: text,
+            footerColor: text,
+            borderColor: border,
             borderWidth: 1,
             titleFont: { ...font, weight: "bold" },
             bodyFont: font,

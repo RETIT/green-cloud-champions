@@ -3,7 +3,9 @@ package io.retit.greencloudchampions.leaderboard;
 import io.retit.greencloudchampions.achievement.Achievement;
 import io.retit.greencloudchampions.achievement.AwardedAchievement;
 import io.retit.greencloudchampions.emissions.CarbonEntry;
+import io.retit.greencloudchampions.emissions.CarbonRegionEntry;
 import io.retit.greencloudchampions.emissions.Emissions;
+import io.retit.greencloudchampions.emissions.EmissionsByRegion.Region;
 import io.retit.greencloudchampions.emissions.Periods;
 import io.retit.greencloudchampions.leaderboard.LeaderboardCalculator.TeamEmissions;
 import io.retit.greencloudchampions.team.Team;
@@ -28,13 +30,14 @@ public class LeaderboardService {
     @Transactional
     public Dashboard getDashboard(String period) {
         LeaderboardCalculator calculator = calculatorFor(resolvePeriod(period));
-        return new Dashboard(calculator.summary(), toLeaderboard(calculator));
+        return calculator.dashboard(findAchievementsByTeam(calculator.period()));
     }
 
     /** @param period YYYY-MM, or blank for the {@link #defaultPeriod()} */
     @Transactional
     public Leaderboard getLeaderboard(String period) {
-        return toLeaderboard(calculatorFor(resolvePeriod(period)));
+        LeaderboardCalculator calculator = calculatorFor(resolvePeriod(period));
+        return calculator.leaderboard(findAchievementsByTeam(calculator.period()));
     }
 
     @Transactional
@@ -89,14 +92,16 @@ public class LeaderboardService {
                 .stream()
                 .collect(Collectors.groupingBy(e -> e.team.id,
                         Collectors.toMap(e -> e.period, Emissions::of)));
+        Map<Long, List<Region>> regionsByTeam = CarbonRegionEntry.findByPeriod(period)
+                .stream()
+                .collect(Collectors.groupingBy(r -> r.entry.team.id,
+                        Collectors.mapping(Region::of, Collectors.toList())));
         return new LeaderboardCalculator(period, historyPeriods, Team.<Team>listAll()
                 .stream()
-                .map(team -> new TeamEmissions(TeamInfo.of(team), emissionsByTeam.getOrDefault(team.id, Map.of())))
+                .map(team -> new TeamEmissions(TeamInfo.of(team),
+                        emissionsByTeam.getOrDefault(team.id, Map.of()),
+                        regionsByTeam.getOrDefault(team.id, List.of())))
                 .toList());
-    }
-
-    private Leaderboard toLeaderboard(LeaderboardCalculator calculator) {
-        return calculator.leaderboard(findAchievementsByTeam(calculator.period()));
     }
 
     /**

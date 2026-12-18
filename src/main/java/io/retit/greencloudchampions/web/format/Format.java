@@ -21,10 +21,13 @@ public final class Format {
     private Format() {
     }
 
-    /** E.g. "9.9 kg", "12 kg" or "1.24 t". */
+    /** E.g. "9.9 kg", "12 kg" or "1.24 t", and "< 0.1 kg" for emissions that would read as 0.0 kg. */
     public static String co2(Double kg) {
         if (!isFinite(kg)) {
             return EMPTY;
+        }
+        if (kg > 0 && kg < 0.05) {
+            return "< 0.1 kg";
         }
         if (Math.abs(kg) >= 999.5) {
             return number(kg / 1_000, 2) + " t";
@@ -38,6 +41,11 @@ public final class Format {
 
     public static String percent(Double percent, int digits) {
         return isFinite(percent) ? number(percent, digits) + "%" : EMPTY;
+    }
+
+    /** Like {@link #percent(Double)}, but "< 0.1%" for a share that would read as 0.0%. */
+    public static String share(Double percent) {
+        return isFinite(percent) && percent > 0 && percent < 0.05 ? "< 0.1%" : percent(percent);
     }
 
     /** E.g. "↓ 5.0%" for a reduction, "↑ 5.0%" for an increase. */

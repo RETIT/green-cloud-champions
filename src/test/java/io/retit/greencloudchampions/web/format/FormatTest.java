@@ -28,7 +28,9 @@ class FormatTest {
     @ParameterizedTest
     @CsvSource(textBlock = """
             0,          0.0 kg
-            0.04,       0.0 kg
+            0.0001,     '< 0.1 kg'
+            0.0499,     '< 0.1 kg'
+            0.05,       0.1 kg
             -0.04,      0.0 kg
             9.94,       9.9 kg
             9.95,       10 kg
@@ -53,6 +55,18 @@ class FormatTest {
     void percent(double percent, String expected, String expectedWithTwoDigits) {
         assertEquals(expected, Format.percent(percent));
         assertEquals(expectedWithTwoDigits, Format.percent(percent, 2));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            0,      0.0%
+            0.0001, '< 0.1%'
+            0.0499, '< 0.1%'
+            0.05,   0.1%
+            64,     64.0%
+            """)
+    void share(double percent, String expected) {
+        assertEquals(expected, Format.share(percent));
     }
 
     @ParameterizedTest
