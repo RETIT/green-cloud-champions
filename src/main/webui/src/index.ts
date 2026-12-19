@@ -1,3 +1,4 @@
+import "./components/gcc-leaderboard.ts";
 import "./components/gcc-sparkline.ts";
 import "./components/gcc-world-map.ts";
 

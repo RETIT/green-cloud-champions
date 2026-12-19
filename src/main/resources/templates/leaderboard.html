@@ -15,98 +15,111 @@
   <div class="section-meta">{teams.size} {#if teams.size == 1}team{#else}teams{/if} · {summary.period}</div>
 </div>
 
-<p class="legend">↓ reduction is good &nbsp;·&nbsp; ↑ increase needs attention</p>
-
-<div class="leaderboard-grid">
-  {#for team in teams}
-  <details class="card {team.rankClass}" style="--team-color: {team.color}">
-    <summary>
-      <span class="rank-badge">{team.rank}</span>
-      <span class="team-icon">{team.icon}</span>
-      <span class="team-info">
-        <span class="team-name">{team.name}</span>
-        <span class="team-color-bar"></span>
-      </span>
-
-      <span class="achievements">
-        {#for badge in team.badges.top}
-        {#badge badge compact=true /}
+<gcc-leaderboard>
+  <div class="leaderboard-toolbar">
+    <p class="legend">↓ reduction is good &nbsp;·&nbsp; ↑ increase needs attention</p>
+    <label class="sort-control">
+      Sort by
+      {! Firefox would otherwise restore the last choice on a reload !}
+      <select autocomplete="off">
+        {#for order in sortOrders}
+        <option value="{order.key}"{#if order.isDefault} selected{/if}>{order.label}</option>
         {/for}
-        {#if team.badges.more > 0}
-        <span class="more-achievements" title="{team.badges.moreLabels}">+{team.badges.more}</span>
-        {/if}
-      </span>
+      </select>
+    </label>
+  </div>
 
-      {#sparkline team.sparkline /}
-
-      <span class="metrics">
-        <span class="metric">
-          <span class="value">{team.total}</span>
-          <span class="label">CO₂e Total</span>
+  <div class="leaderboard-grid">
+    {#for team in teams}
+    <details class="card {team.rankClass}" style="--team-color: {team.color}"{#for rank in team.ranks} data-rank-{rank.order}="{rank.rank}"{/for}>
+      <summary>
+        <span class="rank-badge">{team.rank}</span>
+        <span class="team-icon">{team.icon}</span>
+        <span class="team-info">
+          <span class="team-name">{team.name}</span>
+          <span class="team-color-bar"></span>
         </span>
-        <span class="metric">
-          <span class="value reduction {team.reduction.trend.cssClass}">{team.reduction.text}</span>
-          <span class="label">vs. Prev Period</span>
-        </span>
-        <span class="metric">
-          <span class="value">{team.share.text}</span>
-          <span class="label">Company Share</span>
-        </span>
-      </span>
 
-      <span class="chevron" aria-hidden="true">▼</span>
-    </summary>
-
-    <div class="expand-section">
-      <div>
-        <div class="expand-label">Company share of cloud emissions</div>
-        <div class="share-bar-label">
-          <span>Cloud carbon share</span>
-          <span>{team.share.preciseText}</span>
-        </div>
-        <div class="share-bar-track">
-          <div class="share-bar-fill" style="width:{team.share.barWidth}%"></div>
-        </div>
-      </div>
-
-      <div>
-        <div class="expand-label">Provider Breakdown</div>
-        <div class="provider-breakdown">
-          <div class="provider-chip">
-            <div class="pname">☁️ AWS</div>
-            <div class="pvalue">{team.providers.aws}</div>
-          </div>
-          <div class="provider-chip">
-            <div class="pname">🔷 Azure</div>
-            <div class="pvalue">{team.providers.azure}</div>
-          </div>
-          <div class="provider-chip">
-            <div class="pname">🟡 GCP</div>
-            <div class="pvalue">{team.providers.gcp}</div>
-          </div>
-        </div>
-      </div>
-
-      {#if team.chart}
-      <div class="history">
-        <div class="expand-label">{team.chart.label}</div>
-        <gcc-history-chart history="{team.chart.points}"></gcc-history-chart>
-      </div>
-      {/if}
-
-      {#if team.badges.all}
-      <div>
-        <div class="expand-label">🏅 Achievements</div>
-        <div class="achievement-list">
-          {#for badge in team.badges.all}
-          {#badge badge /}
+        <span class="achievements">
+          {#for badge in team.badges.top}
+          {#badge badge compact=true /}
           {/for}
+          {#if team.badges.more > 0}
+          <span class="more-achievements" title="{team.badges.moreLabels}">+{team.badges.more}</span>
+          {/if}
+        </span>
+
+        {#sparkline team.sparkline /}
+
+        <span class="metrics">
+          <span class="metric">
+            <span class="value">{team.total}</span>
+            <span class="label">CO₂e Total</span>
+          </span>
+          <span class="metric">
+            <span class="value reduction {team.reduction.trend.cssClass}">{team.reduction.text}</span>
+            <span class="label">vs. Prev Period</span>
+          </span>
+          <span class="metric">
+            <span class="value">{team.share.text}</span>
+            <span class="label">Company Share</span>
+          </span>
+        </span>
+
+        <span class="chevron" aria-hidden="true">▼</span>
+      </summary>
+
+      <div class="expand-section">
+        <div>
+          <div class="expand-label">Company share of cloud emissions</div>
+          <div class="share-bar-label">
+            <span>Cloud carbon share</span>
+            <span>{team.share.preciseText}</span>
+          </div>
+          <div class="share-bar-track">
+            <div class="share-bar-fill" style="width:{team.share.barWidth}%"></div>
+          </div>
         </div>
+
+        <div>
+          <div class="expand-label">Provider Breakdown</div>
+          <div class="provider-breakdown">
+            <div class="provider-chip">
+              <div class="pname">☁️ AWS</div>
+              <div class="pvalue">{team.providers.aws}</div>
+            </div>
+            <div class="provider-chip">
+              <div class="pname">🔷 Azure</div>
+              <div class="pvalue">{team.providers.azure}</div>
+            </div>
+            <div class="provider-chip">
+              <div class="pname">🟡 GCP</div>
+              <div class="pvalue">{team.providers.gcp}</div>
+            </div>
+          </div>
+        </div>
+
+        {#if team.chart}
+        <div class="history">
+          <div class="expand-label">{team.chart.label}</div>
+          <gcc-history-chart history="{team.chart.points}"></gcc-history-chart>
+        </div>
+        {/if}
+
+        {#if team.badges.all}
+        <div>
+          <div class="expand-label">🏅 Achievements</div>
+          <div class="achievement-list">
+            {#for badge in team.badges.all}
+            {#badge badge /}
+            {/for}
+          </div>
+        </div>
+        {/if}
       </div>
-      {/if}
-    </div>
-  </details>
-  {/for}
-</div>
+    </details>
+    {/for}
+  </div>
+</gcc-leaderboard>
 {/if}
 {/include}
