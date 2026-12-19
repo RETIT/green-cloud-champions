@@ -152,8 +152,8 @@ main:has(> .map-layout) {
 
 .team-entry summary {
   display: grid;
-  grid-template-columns: calc(2.2em + 2px) auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "rank icon info metrics chevron";
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "icon info metrics chevron";
   align-items: center;
   gap: 0.75em;
   padding: 0.75em 1em;

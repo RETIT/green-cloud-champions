@@ -6,8 +6,9 @@ A gamified leaderboard for the carbon footprint of your teams' cloud accounts.
 It fetches the monthly CO₂-equivalent emissions of each team's cloud projects,
 ranks the teams, shows their history and awards achievements for reductions.
 
-- **Leaderboard** per month, lowest emissions first, with the change against
-  the previous month and a company-wide summary
+- **Leaderboard** per month, sortable by biggest reduction (default) or lowest
+  emissions, with the change against the previous month and a company-wide
+  summary
 - **History charts** of the last 13 months per team, plus a world map
 - **Prerendered pages**, served from memory (see [Pages](#pages))
 - **Achievements**, evaluated once every team has data for a month. Months of

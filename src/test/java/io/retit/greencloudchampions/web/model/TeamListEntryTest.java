@@ -20,7 +20,6 @@ import static io.retit.greencloudchampions.team.CloudProvider.AZURE;
 import static io.retit.greencloudchampions.team.CloudProvider.GCP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TeamListEntryTest {
@@ -45,8 +44,6 @@ class TeamListEntryTest {
                                 new Region(AWS, "eu-central-1", 60.0))))
                 .get(1);
 
-        assertEquals(1, alpha.rank());
-        assertEquals("rank-1", alpha.rankClass());
         assertEquals("🌱", alpha.icon());
         assertEquals("130 kg", alpha.total());
         assertEquals(new TeamCard.Reduction(Trend.POSITIVE, "↓ 35.0%"), alpha.reduction());
@@ -63,7 +60,7 @@ class TeamListEntryTest {
                         List.of(new RegionRow("Azure", null, "30 kg"), new RegionRow("AWS", null, "5.0 kg")))),
                 alpha.breakdown());
         assertTrue(alpha.hasData());
-        assertEquals("11", alpha.selection(), "The team's ID, not its rank");
+        assertEquals("11", alpha.selection(), "The team's ID");
     }
 
     @Test
@@ -77,12 +74,10 @@ class TeamListEntryTest {
                         List.of(new Region(AWS, "eu-central-1", 30.0), new Region(AZURE, "westeurope", 10.0))),
                 new TeamEmissions(GAMMA, Map.of(), List.of()));
 
-        assertEquals(List.of("All teams", "Beta", "Alpha", "Gamma"),
+        assertEquals(List.of("All teams", "Alpha", "Beta", "Gamma"),
                 entries.stream().map(TeamListEntry::name).toList());
 
         TeamListEntry all = entries.getFirst();
-        assertNull(all.rank());
-        assertEquals("", all.rankClass());
         assertEquals("🏢", all.icon());
         assertEquals("180 kg", all.total());
         assertEquals(List.of(new ProviderTotal("AWS", "150 kg"), new ProviderTotal("Azure", "10 kg"),

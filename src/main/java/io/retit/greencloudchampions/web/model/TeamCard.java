@@ -116,10 +116,6 @@ public record TeamCard(
 
     /** The class that highlights the first three ranks. */
     public String rankClass() {
-        return rankClass(rank);
-    }
-
-    static String rankClass(int rank) {
         return rank <= 3 ? "rank-" + rank : "";
     }
 }
