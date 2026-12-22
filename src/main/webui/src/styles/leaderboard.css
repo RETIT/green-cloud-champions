@@ -473,12 +473,14 @@ gcc-history-chart a {
   }
 
   .metrics {
+    flex-wrap: wrap;
     align-items: start;
-    justify-content: space-between;
     gap: 0.5em;
   }
 
   .metric {
+    /* From 0, so the labels wrap before the metrics do */
+    flex: 1 1 0;
     text-align: left;
   }
 

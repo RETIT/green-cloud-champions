@@ -102,9 +102,10 @@ class PageResourceTest {
         assertTrue(html.contains("Carbon Footprint Leaderboard"));
         assertTrue(html.contains("4 teams · " + format(period)));
         assertTrue(html.contains("<details class=\"card rank-1\" style=\"--team-color: #4CAF50\""
-                        + " data-rank-reduction=\"1\" data-rank-total=\"1\">"),
+                        + " data-rank-reduction=\"1\" data-rank-saved=\"1\" data-rank-total=\"1\">"),
                 "Team Alpha should be the first");
         assertTrue(html.contains("<option value=\"reduction\" selected>Biggest reduction</option>"), html);
+        assertTrue(html.contains("<option value=\"saved\">Most CO₂e saved</option>"), html);
         assertTrue(html.contains("<option value=\"total\">Lowest CO₂e total</option>"), html);
         assertTrue(html.indexOf("Team Alpha") < html.indexOf("Team Beta"));
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/\" aria-current=\"page\">"));

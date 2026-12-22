@@ -1,6 +1,6 @@
 package io.retit.greencloudchampions.web.format;
 
-/** The direction of a reduction, as shown with one decimal. */
+/** The direction of a reduction, also of one that rounds to 0.0%. */
 public enum Trend {
 
     /** A reduction. */
@@ -10,6 +10,12 @@ public enum Trend {
     NEGATIVE("negative", "↑ ", "📈"),
 
     NEUTRAL("neutral", "", "➖");
+
+    /**
+     * Reductions calculated from equal daily averages can be off zero by floating-point
+     * rounding errors, far below any real change.
+     */
+    private static final double ROUNDING_ERROR_PERCENT = 1e-9;
 
     public final String cssClass;
     public final String arrow;
@@ -22,13 +28,9 @@ public enum Trend {
     }
 
     public static Trend of(Double reductionPercent) {
-        if (!Format.isFinite(reductionPercent)) {
+        if (!Format.isFinite(reductionPercent) || Math.abs(reductionPercent) < ROUNDING_ERROR_PERCENT) {
             return NEUTRAL;
         }
-        return switch (Format.round(reductionPercent, 1).signum()) {
-            case 0 -> NEUTRAL;
-            case 1 -> POSITIVE;
-            default -> NEGATIVE;
-        };
+        return reductionPercent > 0 ? POSITIVE : NEGATIVE;
     }
 }

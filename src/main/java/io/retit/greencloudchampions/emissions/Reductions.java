@@ -18,6 +18,11 @@ public final class Reductions {
         return percent(perDay(previousCo2Kg, Periods.previous(period)), perDay(co2Kg, period));
     }
 
+    /** {@link #savedKg} from {@code previousCo2Kg} in the period before {@code period} to {@code co2Kg}. */
+    public static Double savedKgFromPrevious(String period, Double previousCo2Kg, Double co2Kg) {
+        return savedKg(period, perDay(previousCo2Kg, Periods.previous(period)), perDay(co2Kg, period));
+    }
+
     /** Null if {@code entry} or its total is missing. */
     public static Double perDay(CarbonEntry entry) {
         return entry != null ? perDay(entry.totalCo2Kg, entry.period) : null;
@@ -36,5 +41,17 @@ public final class Reductions {
             return null;
         }
         return ((previous - current) / previous) * 100.0;
+    }
+
+    /**
+     * The CO₂e saved over the days of {@code period} by emitting {@code currentPerDay}
+     * rather than {@code previousPerDay}, in kg: positive = saved, negative = increase.
+     * Null like {@link #percent}.
+     */
+    public static Double savedKg(String period, Double previousPerDay, Double currentPerDay) {
+        if (previousPerDay == null || previousPerDay <= 0 || currentPerDay == null) {
+            return null;
+        }
+        return (previousPerDay - currentPerDay) * Periods.lengthInDays(period);
     }
 }

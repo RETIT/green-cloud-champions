@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static io.retit.greencloudchampions.team.CloudProvider.AWS;
@@ -186,23 +187,22 @@ public class DemoDataService {
         String previous = Periods.previous(month);
         Map<Long, Double> reductionPercent = new HashMap<>();
         Map<Long, Double> savedKg = new HashMap<>();
-        double companyPreviousPerDay = 0;
+        List<Double> companyPreviousCo2Kg = new ArrayList<>();
         for (Map.Entry<Long, Map<String, Emissions>> team : emissionsByTeam.entrySet()) {
             Double before = perDay(team.getValue(), previous);
             Double now = perDay(team.getValue(), month);
             if (before == null || now == null) {
                 continue;
             }
-            companyPreviousPerDay += before;
+            companyPreviousCo2Kg.add(total(team.getValue(), previous));
             reductionPercent.put(team.getKey(), Reductions.percent(before, now));
             savedKg.put(team.getKey(), (before - now) * Periods.lengthInDays(month));
         }
         return switch (type) {
             case HIGHEST_REDUCTION -> {
-                double minPerDay = companyPreviousPerDay
-                        * AchievementService.HIGHEST_REDUCTION_MIN_SHARE_PERCENT / 100.0;
+                Predicate<Double> competes = AchievementService.highestReductionCompetitors(companyPreviousCo2Kg);
                 Map<Long, Double> competing = new HashMap<>(reductionPercent);
-                competing.keySet().removeIf(id -> perDay(emissionsByTeam.get(id), previous) < minPerDay);
+                competing.keySet().removeIf(id -> !competes.test(total(emissionsByTeam.get(id), previous)));
                 yield isLargestPositive(teamId, competing);
             }
             case MOST_CO2_SAVED -> isLargestPositive(teamId, savedKg);
@@ -230,11 +230,15 @@ public class DemoDataService {
     }
 
     /** Null without data. */
-    private static Double perDay(Map<String, Emissions> emissions, String period) {
+    private static Double total(Map<String, Emissions> emissions, String period) {
         Emissions inPeriod = emissions.get(period);
-        return inPeriod != null && inPeriod.totalCo2Kg() != null
-                ? inPeriod.totalCo2Kg() / Periods.lengthInDays(period)
-                : null;
+        return inPeriod != null ? inPeriod.totalCo2Kg() : null;
+    }
+
+    /** Null without data. */
+    private static Double perDay(Map<String, Emissions> emissions, String period) {
+        Double total = total(emissions, period);
+        return total != null ? total / Periods.lengthInDays(period) : null;
     }
 
     private static AwardedAchievement award(DemoAchievement demo, String period) {

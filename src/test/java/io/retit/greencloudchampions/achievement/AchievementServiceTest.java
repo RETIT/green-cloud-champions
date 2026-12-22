@@ -84,6 +84,38 @@ class AchievementServiceTest {
 
     @Test
     @Transactional
+    void highestReduction_includesTeamsWithExactlyTheMinShare() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        // 1% of the company's 300 kg in the 28 days of February
+        createEntry(alpha, "2025-02", 3.0);
+        createEntry(alpha, "2025-03", 1.5);
+        createEntry(beta, "2025-02", 297.0);
+        createEntry(beta, "2025-03", 290.0);
+
+        achievementService.evaluateAchievements("2025-03");
+
+        assertEquals(1, achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).size(),
+                TEAM_ALPHA + " has the min share and the largest reduction");
+    }
+
+    @Test
+    @Transactional
+    void highestReduction_tiesGoToTheTeamWithTheLowestTotal() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        createMonths(alpha, "2025-01", 200, 100);
+        createMonths(beta, "2025-01", 100, 50);
+
+        achievementService.evaluateAchievements("2025-02");
+
+        assertEquals(1, achievementsOf(beta, AchievementType.HIGHEST_REDUCTION).size(),
+                "Both reduced by 50%, but " + TEAM_BETA + " emits less, so it leads the leaderboard");
+        assertTrue(achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).isEmpty());
+    }
+
+    @Test
+    @Transactional
     void mostCo2Saved_grantedToTheTeamThatSavedTheMostInKg() {
         Team alpha = team(TEAM_ALPHA);
         Team beta = team(TEAM_BETA);
@@ -100,6 +132,21 @@ class AchievementServiceTest {
         assertTrue(achievementsOf(alpha, AchievementType.MOST_CO2_SAVED).isEmpty());
         assertEquals(1, achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).size(),
                 TEAM_ALPHA + " should still be the Reduction Champion");
+    }
+
+    @Test
+    @Transactional
+    void mostCo2Saved_tiesGoToTheTeamWithTheLowestTotal() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        createMonths(alpha, "2025-01", 200, 190);
+        createMonths(beta, "2025-01", 100, 90);
+
+        achievementService.evaluateAchievements("2025-02");
+
+        assertEquals(1, achievementsOf(beta, AchievementType.MOST_CO2_SAVED).size(),
+                "Both saved 10 kg per day, but " + TEAM_BETA + " emits less, so it leads the leaderboard");
+        assertTrue(achievementsOf(alpha, AchievementType.MOST_CO2_SAVED).isEmpty());
     }
 
     @Test

@@ -77,9 +77,17 @@ export class GccLeaderboard extends LitElement {
     if (!order || !grid) return;
     const rankOf = (card: HTMLElement) =>
       Number(card.getAttribute(`data-rank-${order}`));
-    const cards = [...grid.querySelectorAll<HTMLElement>(":scope > .card")];
-    cards.sort((a, b) => rankOf(a) - rankOf(b));
-    grid.append(...cards);
+    const current = [...grid.querySelectorAll<HTMLElement>(":scope > .card")];
+    const cards = current.toSorted((a, b) => rankOf(a) - rankOf(b));
+    if (cards.some((card, i) => card !== current[i])) {
+      // A moved card loses its focus, so the others are moved around the focused one
+      const focused = cards.findIndex((card) =>
+        card.contains(document.activeElement),
+      );
+      const fixed = Math.max(focused, 0);
+      grid.prepend(...cards.slice(0, fixed));
+      grid.append(...cards.slice(fixed + 1));
+    }
     for (const card of cards) {
       const rank = rankOf(card);
       const badge = card.querySelector(".rank-badge");

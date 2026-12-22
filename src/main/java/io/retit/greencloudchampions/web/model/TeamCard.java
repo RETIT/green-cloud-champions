@@ -53,6 +53,14 @@ public record TeamCard(
         static Reduction of(Double percent) {
             return new Reduction(Trend.of(percent), Format.reduction(percent));
         }
+
+        /** With the kg after the percent, both after the trend's arrow, e.g. "↓ 5.0% · 12 kg", unless neutral. */
+        static Reduction of(Double percent, Double savedKg) {
+            Reduction reduction = of(percent);
+            return reduction.trend != Trend.NEUTRAL && Format.isFinite(savedKg)
+                    ? new Reduction(reduction.trend, reduction.text + " · " + Format.co2(Math.abs(savedKg)))
+                    : reduction;
+        }
     }
 
     /** @param barWidth 0 to 100 */
@@ -104,7 +112,7 @@ public record TeamCard(
                 Sparkline.of(team.name() + " CO₂e over the last " + ranked.history().size() + " months",
                         ranked.history()),
                 Format.co2(ranked.emissions().totalCo2Kg()),
-                Reduction.of(ranked.reductionPercent()),
+                Reduction.of(ranked.reductionPercent(), ranked.savedCo2Kg()),
                 Share.of(ranked.companySharePercent()),
                 Providers.of(ranked.emissions()),
                 Chart.of(ranked.history()));

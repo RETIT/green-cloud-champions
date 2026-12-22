@@ -45,12 +45,19 @@ public final class Format {
 
     /** Like {@link #percent(Double)}, but "< 0.1%" for a share that would read as 0.0%. */
     public static String share(Double percent) {
-        return isFinite(percent) && percent > 0 && percent < 0.05 ? "< 0.1%" : percent(percent);
+        return isFinite(percent) && percent > 0 ? percentAboveZero(percent) : percent(percent);
     }
 
-    /** E.g. "↓ 5.0%" for a reduction, "↑ 5.0%" for an increase. */
+    /**
+     * E.g. "↓ 5.0%" for a reduction, "↑ 5.0%" for an increase and "↑ < 0.1%" for one that
+     * would read as 0.0%.
+     */
     public static String reduction(Double percent) {
-        return isFinite(percent) ? Trend.of(percent).arrow + percent(Math.abs(percent)) : EMPTY;
+        if (!isFinite(percent)) {
+            return EMPTY;
+        }
+        Trend trend = Trend.of(percent);
+        return trend.arrow + (trend == Trend.NEUTRAL ? percent(0.0) : percentAboveZero(Math.abs(percent)));
     }
 
     /** Formats a YYYY-MM period, e.g. as "March 2026". */
@@ -68,6 +75,10 @@ public final class Format {
 
     public static BigDecimal round(double value, int digits) {
         return BigDecimal.valueOf(value).setScale(digits, RoundingMode.HALF_UP);
+    }
+
+    private static String percentAboveZero(double percent) {
+        return percent < 0.05 ? "< 0.1%" : percent(percent);
     }
 
     private static String number(double value, int digits) {

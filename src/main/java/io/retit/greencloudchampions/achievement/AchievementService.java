@@ -13,6 +13,7 @@ import org.jboss.logging.Logger;
 
 import java.time.Month;
 import java.time.YearMonth;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -23,6 +24,8 @@ import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Awards the rule-based achievements of a period. Emissions are compared by their daily
@@ -39,6 +42,21 @@ public class AchievementService {
      * previous month do not compete, as small footprints swing by large percentages.
      */
     public static final double HIGHEST_REDUCTION_MIN_SHARE_PERCENT = 1.0;
+
+    /**
+     * Tells by a team's total in the previous month whether it competes for the Reduction
+     * Champion, given the previous month's totals of all teams with data for the month.
+     * Compares totals rather than daily averages, and sums them in a fixed order, so that
+     * the demo data and the awards round alike and agree on teams right at the minimum share.
+     */
+    public static Predicate<Double> highestReductionCompetitors(Collection<Double> companyPreviousCo2Kg) {
+        double minCo2Kg = companyPreviousCo2Kg.stream()
+                .filter(Objects::nonNull)
+                .sorted()
+                .mapToDouble(Double::doubleValue)
+                .sum() * HIGHEST_REDUCTION_MIN_SHARE_PERCENT / 100.0;
+        return co2Kg -> co2Kg != null && co2Kg >= minCo2Kg;
+    }
 
     /** Big Saver: the number of previous months the baseline averages over. */
     private static final int BIG_SAVER_BASELINE_MONTHS = 3;
@@ -87,6 +105,12 @@ public class AchievementService {
      */
     private record TeamHistory(Team team, NavigableMap<String, CarbonEntry> entries) {
 
+        /** Null without data. */
+        Double total(String period) {
+            CarbonEntry entry = entries.get(period);
+            return entry != null ? entry.totalCo2Kg : null;
+        }
+
         Double perDay(String period) {
             return Reductions.perDay(entries.get(period));
         }
@@ -110,10 +134,18 @@ public class AchievementService {
         Double reduction(String period) {
             return Reductions.percent(perDay(Periods.previous(period)), perDay(period));
         }
+
+        /** Vs. the month before, in kg, or null. */
+        Double saved(String period) {
+            return Reductions.savedKg(period, perDay(Periods.previous(period)), perDay(period));
+        }
     }
 
-    /** A team's value in a ranking, e.g., its reduction. */
-    private record Ranked(Team team, double value) {}
+    /** The largest {@code value} is the best, ties go to the lowest total, like on the leaderboard. */
+    private static Comparator<TeamHistory> byValue(ToDoubleFunction<TeamHistory> value, String period) {
+        return Comparator.comparingDouble(value)
+                .thenComparing(history -> history.total(period), Comparator.reverseOrder());
+    }
 
     /** The histories up to {@code period} of all teams with an entry for {@code period}. */
     private static List<TeamHistory> findHistories(String period) {
@@ -135,38 +167,28 @@ public class AchievementService {
      */
     private void checkHighestReduction(List<TeamHistory> histories, String period) {
         String previous = Periods.previous(period);
-        double companyPerDay = histories.stream()
-                .map(history -> history.perDay(previous))
-                .filter(Objects::nonNull)
-                .mapToDouble(Double::doubleValue)
-                .sum();
-        double minPerDay = companyPerDay * HIGHEST_REDUCTION_MIN_SHARE_PERCENT / 100.0;
+        Predicate<Double> competes = highestReductionCompetitors(histories.stream()
+                .map(history -> history.total(previous))
+                .toList());
         histories.stream()
-                .filter(history -> history.perDay(previous) != null && history.perDay(previous) >= minPerDay)
-                .filter(history -> history.reduction(period) != null)
-                .map(history -> new Ranked(history.team(), history.reduction(period)))
-                .filter(ranked -> ranked.value() > 0)
-                .max(Comparator.comparingDouble(Ranked::value))
+                .filter(history -> competes.test(history.total(previous)))
+                .filter(history -> history.reduction(period) != null && history.reduction(period) > 0)
+                .max(byValue(history -> history.reduction(period), period))
                 .ifPresent(best -> grant(best.team(), AchievementType.HIGHEST_REDUCTION, period,
-                        null, best.value()));
+                        null, best.reduction(period)));
     }
 
     /**
      * Most CO₂e Saved: the largest saving in kg vs. the previous month's daily rate over
-     * the days of {@code period}. Favors large teams, as Reduction Champion favors small
-     * ones.
+     * the days of {@code period}, see {@link Reductions#savedKg}. Favors large teams, as
+     * Reduction Champion favors small ones.
      */
     private void checkMostCo2Saved(List<TeamHistory> histories, String period) {
-        String previous = Periods.previous(period);
-        int days = Periods.lengthInDays(period);
         histories.stream()
-                .filter(history -> history.perDay(previous) != null && history.perDay(period) != null)
-                .map(history -> new Ranked(history.team(),
-                        (history.perDay(previous) - history.perDay(period)) * days))
-                .filter(ranked -> ranked.value() > 0)
-                .max(Comparator.comparingDouble(Ranked::value))
+                .filter(history -> history.saved(period) != null && history.saved(period) > 0)
+                .max(byValue(history -> history.saved(period), period))
                 .ifPresent(best -> grant(best.team(), AchievementType.MOST_CO2_SAVED, period,
-                        null, best.value()));
+                        null, best.saved(period)));
     }
 
     /**
