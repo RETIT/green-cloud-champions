@@ -33,11 +33,8 @@
 
   <div class="team-list">
     {#for entry in teams}
-    <details class="team-entry {entry.rankClass}" name="map-team" data-selection="{entry.selection}">
+    <details class="team-entry" name="map-team" data-selection="{entry.selection}">
       <summary>
-        {#if entry.rank}
-        <span class="rank-badge">{entry.rank}</span>
-        {/if}
         <span class="team-icon">{entry.icon}</span>
         <span class="entry-info">
           <span class="team-name">{entry.name}</span>

@@ -74,16 +74,17 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
     private CompanySummary summary(List<EmissionsByRegion> teamRegions) {
         double total = companyTotal();
         // Only the teams with data for this period, so the comparison is like for like
-        double previousTotal = teams.stream()
+        double previousSum = teams.stream()
                 .filter(team -> team.hasDataIn(period))
                 .map(team -> team.totalIn(Periods.previous(period)))
                 .filter(Objects::nonNull)
                 .mapToDouble(Double::doubleValue)
                 .sum();
+        Double previousTotal = previousSum > 0 ? previousSum : null;
 
         return new CompanySummary(period, total,
                 EmissionsByRegion.sum(teamRegions),
-                previousTotal > 0 ? previousTotal : null,
+                previousTotal,
                 Reductions.fromPrevious(period, previousTotal, total),
                 teams.size(),
                 historyPeriods.stream()
@@ -106,6 +107,7 @@ public record LeaderboardCalculator(String period, List<String> historyPeriods, 
         return new RankedTeam(rank, team.team(), team.in(period),
                 previous,
                 Reductions.fromPrevious(period, previous, total),
+                Reductions.savedKgFromPrevious(period, previous, total),
                 companyTotal > 0 && total != null ? total / companyTotal * 100.0 : null,
                 regionsOf(team),
                 achievements,

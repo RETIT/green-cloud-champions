@@ -71,12 +71,15 @@ class FormatTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
-            5,     ↓ 5.0%, POSITIVE
-            0.05,  ↓ 0.1%, POSITIVE
-            -12.3, ↑ 12.3%, NEGATIVE
-            0,     0.0%,   NEUTRAL
-            0.04,  0.0%,   NEUTRAL
-            -0.04, 0.0%,   NEUTRAL
+            5,       ↓ 5.0%,    POSITIVE
+            0.5,     ↓ 0.5%,    POSITIVE
+            -12.3,   ↑ 12.3%,   NEGATIVE
+            -0.5,    ↑ 0.5%,    NEGATIVE
+            0.499,   '< 0.50%', NEUTRAL
+            -0.499,  '< 0.50%', NEUTRAL
+            0.0001,  '< 0.50%', NEUTRAL
+            0,       0.0%,      NEUTRAL
+            -0.0,    0.0%,      NEUTRAL
             """)
     void reduction(double percent, String expected, Trend expectedTrend) {
         assertEquals(expected, Format.reduction(percent));

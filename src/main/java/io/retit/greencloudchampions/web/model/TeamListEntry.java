@@ -18,14 +18,14 @@ import java.util.Objects;
 /**
  * An entry of the team list next to the map: all teams together, or one team.
  *
- * @param teamId    null for all teams, like the rank
+ * @param teamId    null for all teams
  * @param providers those with data
  * @param breakdown the locations, largest first, then the global emissions and those without
  *                  a known region
  * @param hasData   whether there is data for the period
  */
 public record TeamListEntry(
-        Long teamId, Integer rank, String rankClass, String name, String icon, String total,
+        Long teamId, String name, String icon, String total,
         TeamCard.Reduction reduction, List<ProviderTotal> providers, List<LocationGroup> breakdown, boolean hasData
 ) {
 
@@ -60,6 +60,8 @@ public record TeamListEntry(
         List<TeamListEntry> entries = new ArrayList<>();
         entries.add(ofAllTeams(dashboard, allTeams));
         dashboard.leaderboard().teams().stream()
+                .sorted(Comparator.comparing(team -> team.emissions().totalCo2Kg(),
+                        Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(team -> of(team, byTeam.get(team.team().id())))
                 .forEach(entries::add);
         return entries;
@@ -71,7 +73,7 @@ public record TeamListEntry(
                 .map(RankedTeam::emissions)
                 .toList();
         boolean hasData = emissions.stream().anyMatch(team -> team.totalCo2Kg() != null);
-        return new TeamListEntry(null, null, "", ALL_TEAMS, ALL_TEAMS_ICON,
+        return new TeamListEntry(null, ALL_TEAMS, ALL_TEAMS_ICON,
                 Format.co2(hasData ? summary.totalCo2Kg() : null),
                 TeamCard.Reduction.of(summary.reductionPercent()),
                 providersOf(emissions),
@@ -81,8 +83,7 @@ public record TeamListEntry(
 
     private static TeamListEntry of(RankedTeam ranked, EmissionsByLocation byLocation) {
         TeamInfo team = ranked.team();
-        return new TeamListEntry(team.id(), ranked.rank(), TeamCard.rankClass(ranked.rank()),
-                team.name(), TeamCard.iconOf(team),
+        return new TeamListEntry(team.id(), team.name(), TeamCard.iconOf(team),
                 Format.co2(ranked.emissions().totalCo2Kg()),
                 TeamCard.Reduction.of(ranked.reductionPercent()),
                 providersOf(List.of(ranked.emissions())),

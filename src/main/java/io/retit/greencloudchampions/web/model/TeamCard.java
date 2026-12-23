@@ -8,20 +8,27 @@ import io.retit.greencloudchampions.web.format.Format;
 import io.retit.greencloudchampions.web.format.TeamColor;
 import io.retit.greencloudchampions.web.format.Trend;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * A team in the leaderboard.
  *
+ * @param rank  in the {@link SortOrder#DEFAULT default order}
+ * @param ranks in every order
  * @param chart null without any data
  */
 public record TeamCard(
-        int rank, String name, String icon, String color, Badges badges, Sparkline sparkline,
+        int rank, List<Rank> ranks, String name, String icon, String color, Badges badges, Sparkline sparkline,
         String total, Reduction reduction, Share share, Providers providers, Chart chart
 ) {
 
     private static final String DEFAULT_ICON = "🌍";
+
+    /** @param order the {@link SortOrder#key} */
+    public record Rank(String order, int rank) {}
 
     /**
      * @param all  shown in the expanded card
@@ -46,13 +53,17 @@ public record TeamCard(
         static Reduction of(Double percent) {
             return new Reduction(Trend.of(percent), Format.reduction(percent));
         }
+
+        static Reduction of(Double percent, Double savedKg) {
+            return new Reduction(Trend.of(percent), Format.reduction(percent, savedKg));
+        }
     }
 
     /** @param barWidth 0 to 100 */
     public record Share(String text, String preciseText, double barWidth) {
 
         static Share of(Double percent) {
-            return new Share(Format.percent(percent), Format.percent(percent, 2),
+            return new Share(Format.share(percent), Format.percent(percent, 2),
                     Format.isFinite(percent) ? Math.min(percent, 100) : 0);
         }
     }
@@ -67,10 +78,29 @@ public record TeamCard(
         }
     }
 
-    public static TeamCard of(RankedTeam ranked) {
+    /** The cards in the {@link SortOrder#DEFAULT default order}. */
+    public static List<TeamCard> listOf(List<RankedTeam> teams) {
+        Map<SortOrder, List<RankedTeam>> sorted = new EnumMap<>(SortOrder.class);
+        for (SortOrder order : SortOrder.values()) {
+            sorted.put(order, order.sort(teams));
+        }
+        return sorted.get(SortOrder.DEFAULT).stream()
+                .map(team -> {
+                    Map<SortOrder, Integer> ranks = new EnumMap<>(SortOrder.class);
+                    sorted.forEach((order, inOrder) -> ranks.put(order, inOrder.indexOf(team) + 1));
+                    return of(team, ranks);
+                })
+                .toList();
+    }
+
+    /** @param ranks in every order */
+    static TeamCard of(RankedTeam ranked, Map<SortOrder, Integer> ranks) {
         TeamInfo team = ranked.team();
         return new TeamCard(
-                ranked.rank(),
+                ranks.get(SortOrder.DEFAULT),
+                ranks.entrySet().stream()
+                        .map(rank -> new Rank(rank.getKey().key, rank.getValue()))
+                        .toList(),
                 team.name(),
                 iconOf(team),
                 TeamColor.cssColor(team.color()),
@@ -78,7 +108,7 @@ public record TeamCard(
                 Sparkline.of(team.name() + " CO₂e over the last " + ranked.history().size() + " months",
                         ranked.history()),
                 Format.co2(ranked.emissions().totalCo2Kg()),
-                Reduction.of(ranked.reductionPercent()),
+                Reduction.of(ranked.reductionPercent(), ranked.savedCo2Kg()),
                 Share.of(ranked.companySharePercent()),
                 Providers.of(ranked.emissions()),
                 Chart.of(ranked.history()));
@@ -90,10 +120,6 @@ public record TeamCard(
 
     /** The class that highlights the first three ranks. */
     public String rankClass() {
-        return rankClass(rank);
-    }
-
-    static String rankClass(int rank) {
         return rank <= 3 ? "rank-" + rank : "";
     }
 }

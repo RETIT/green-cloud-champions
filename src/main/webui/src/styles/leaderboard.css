@@ -1,8 +1,56 @@
-.legend {
+.leaderboard-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em 1.5em;
   margin-bottom: 1em;
+}
+
+.legend {
   font-size: 0.78em;
   font-weight: 400;
   color: var(--retit-text-light);
+}
+
+.sort-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--retit-text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sort-control select {
+  background: var(--retit-surface);
+  border: 1px solid var(--retit-border);
+  color: var(--retit-text);
+  padding: 0.25em 0.5em;
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 1.05em;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.sort-control select:hover {
+  border-color: var(--retit-green);
+}
+
+.sort-control select:focus-visible {
+  outline: 2px solid var(--retit-green);
+  outline-offset: 1px;
+}
+
+@media (scripting: none) {
+  .sort-control {
+    display: none;
+  }
 }
 
 .leaderboard-grid {
@@ -425,12 +473,14 @@ gcc-history-chart a {
   }
 
   .metrics {
+    flex-wrap: wrap;
     align-items: start;
-    justify-content: space-between;
     gap: 0.5em;
   }
 
   .metric {
+    /* From 0, so the labels wrap before the metrics do */
+    flex: 1 1 0;
     text-align: left;
   }
 

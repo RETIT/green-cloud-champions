@@ -84,6 +84,38 @@ class AchievementServiceTest {
 
     @Test
     @Transactional
+    void highestReduction_includesTeamsWithExactlyTheMinShare() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        // 1% of the company's 300 kg in the 28 days of February
+        createEntry(alpha, "2025-02", 3.0);
+        createEntry(alpha, "2025-03", 1.5);
+        createEntry(beta, "2025-02", 297.0);
+        createEntry(beta, "2025-03", 290.0);
+
+        achievementService.evaluateAchievements("2025-03");
+
+        assertEquals(1, achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).size(),
+                TEAM_ALPHA + " has the min share and the largest reduction");
+    }
+
+    @Test
+    @Transactional
+    void highestReduction_tiesGoToTheTeamWithTheLowestTotal() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        createMonths(alpha, "2025-01", 200, 100);
+        createMonths(beta, "2025-01", 100, 50);
+
+        achievementService.evaluateAchievements("2025-02");
+
+        assertEquals(1, achievementsOf(beta, AchievementType.HIGHEST_REDUCTION).size(),
+                "Both reduced by 50%, but " + TEAM_BETA + " emits less, so it leads the leaderboard");
+        assertTrue(achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).isEmpty());
+    }
+
+    @Test
+    @Transactional
     void mostCo2Saved_grantedToTheTeamThatSavedTheMostInKg() {
         Team alpha = team(TEAM_ALPHA);
         Team beta = team(TEAM_BETA);
@@ -100,6 +132,21 @@ class AchievementServiceTest {
         assertTrue(achievementsOf(alpha, AchievementType.MOST_CO2_SAVED).isEmpty());
         assertEquals(1, achievementsOf(alpha, AchievementType.HIGHEST_REDUCTION).size(),
                 TEAM_ALPHA + " should still be the Reduction Champion");
+    }
+
+    @Test
+    @Transactional
+    void mostCo2Saved_tiesGoToTheTeamWithTheLowestTotal() {
+        Team alpha = team(TEAM_ALPHA);
+        Team beta = team(TEAM_BETA);
+        createMonths(alpha, "2025-01", 200, 190);
+        createMonths(beta, "2025-01", 100, 90);
+
+        achievementService.evaluateAchievements("2025-02");
+
+        assertEquals(1, achievementsOf(beta, AchievementType.MOST_CO2_SAVED).size(),
+                "Both saved 10 kg per day, but " + TEAM_BETA + " emits less, so it leads the leaderboard");
+        assertTrue(achievementsOf(alpha, AchievementType.MOST_CO2_SAVED).isEmpty());
     }
 
     @Test
@@ -210,6 +257,18 @@ class AchievementServiceTest {
 
         assertTrue(achievementsOf(alpha, AchievementType.GREEN_STREAK).isEmpty(),
                 "Reductions within the noise should not count");
+    }
+
+    @Test
+    @Transactional
+    void greenStreak_reductionsOfExactlyTheMinimumCount() {
+        Team alpha = team(TEAM_ALPHA);
+        // 2% less per month, slightly below that as doubles
+        createMonths(alpha, "2025-01", 10, 9.8, 9.604, 9.41192);
+
+        achievementService.evaluateAchievements("2025-04");
+
+        assertEquals(1, achievementsOf(alpha, AchievementType.GREEN_STREAK).size());
     }
 
     @Test
@@ -358,48 +417,6 @@ class AchievementServiceTest {
 
         assertTrue(Achievement.findByTeam(gamma).isEmpty(), "Missing data should not count as a reduction");
         assertFalse(Achievement.findByTeam(alpha).isEmpty(), "The other teams should still be evaluated");
-    }
-
-    @Test
-    void criteria_describesEveryRuleBasedTypeWithItsThresholds() {
-        for (AchievementType type : AchievementType.values()) {
-            if (type != AchievementType.CUSTOM) {
-                String criteria = AchievementService.criteria(type);
-                assertNotNull(criteria, type + " should have criteria");
-                assertFalse(criteria.isBlank(), type + " should have criteria");
-            }
-        }
-        assertEquals("At least 20% less CO₂e per day than on average over the previous 3 months.",
-                AchievementService.criteria(AchievementType.BIG_SAVER));
-        assertEquals("3, 6 or 12 months in a row with at least 2% less CO₂e per day than in the month before.",
-                AchievementService.criteria(AchievementType.GREEN_STREAK));
-        assertEquals("At least 10, 25 or 50% less CO₂e per day over a calendar year than over the year before.",
-                AchievementService.criteria(AchievementType.ANNUAL_IMPROVER));
-    }
-
-    @Test
-    void tier_countsTheThresholdsReached() {
-        assertEquals(1, AchievementService.tier(AchievementType.GREEN_STREAK, 3));
-        assertEquals(2, AchievementService.tier(AchievementType.GREEN_STREAK, 6));
-        assertEquals(3, AchievementService.tier(AchievementType.GREEN_STREAK, 12));
-        assertEquals(2, AchievementService.tier(AchievementType.ANNUAL_IMPROVER, 25));
-        assertEquals(2, AchievementService.tier(AchievementType.GREEN_STREAK, 9),
-                "A streak between two of the current thresholds should count the ones it reaches");
-    }
-
-    @Test
-    void tier_isNullWithoutThresholds() {
-        assertNull(AchievementService.tier(AchievementType.GREEN_STREAK, null));
-        assertNull(AchievementService.tier(AchievementType.GREEN_STREAK, 2),
-                "A streak below the lowest threshold reaches no tier");
-        assertNull(AchievementService.tier(AchievementType.BIG_SAVER, null));
-        assertNull(AchievementService.tier(AchievementType.CUSTOM, null));
-    }
-
-    @Test
-    void criteria_isNullForCustomAchievements() {
-        assertNull(AchievementService.criteria(AchievementType.CUSTOM),
-                "Custom achievements are described per award by an admin");
     }
 
     @Test

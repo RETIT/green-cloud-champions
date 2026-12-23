@@ -54,6 +54,8 @@ export class GccHistoryChart extends LitElement {
     this._card = this.closest("details");
     this._card?.addEventListener("toggle", this._redraw);
     darkMode.addEventListener("change", this._redraw);
+    // Sorting the leaderboard moves the card, which destroys the chart
+    this._redraw();
   }
 
   override disconnectedCallback() {

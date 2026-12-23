@@ -6,8 +6,9 @@ A gamified leaderboard for the carbon footprint of your teams' cloud accounts.
 It fetches the monthly CO₂-equivalent emissions of each team's cloud projects,
 ranks the teams, shows their history and awards achievements for reductions.
 
-- **Leaderboard** per month, lowest emissions first, with the change against
-  the previous month and a company-wide summary
+- **Leaderboard** per month, sortable by biggest reduction (default), most CO₂e
+  saved or lowest emissions, with the change against the previous month in % and
+  kg and a company-wide summary
 - **History charts** of the last 13 months per team, plus a world map
 - **Prerendered pages**, served from memory (see [Pages](#pages))
 - **Achievements**, evaluated once every team has data for a month. Months of
@@ -52,8 +53,9 @@ mvn quarkus:dev
 The pages `/demo` and `/demo/map` show four made-up teams with generated AWS,
 Azure and GCP emissions for the 13 months up to the previous month. They work
 in every mode, also in the packaged application, and don't touch the database.
-The values are random, but each team always gets the same curve. The
-achievements are fixed per team instead of being evaluated from the values.
+The values are made up, and each team always gets the same curve. They are
+chosen so that every team ranks differently in each sort order. The
+achievements are evaluated from the values, by the same rules as the real ones.
 
 ## Dev mode
 
@@ -319,10 +321,11 @@ running. The team IDs are listed by `GET /api/leaderboard/teams`.
 
 The pages are rendered on the server with Qute and kept in memory, so a request
 only gets the finished HTML. A few Lit components add the history chart and the
-tooltips of the trend lines and the map, and show the team selected in the list
-on the map. Everything else works without JavaScript, but the map then always
-shows all teams. The pages contain no user data and are the same for everyone
-with the role `user`:
+tooltips of the trend lines and the map, sort the leaderboard, and show the team
+selected in the list on the map. Everything else works without JavaScript, but
+the leaderboard then always has its default order and the map always shows all
+teams. The pages contain no user data and are the same for everyone with the
+role `user`:
 
 - `/` and `/map` show the latest month that all teams have data for.
 - `/?period=2026-03` and `/map?period=2026-03` show another month with data.

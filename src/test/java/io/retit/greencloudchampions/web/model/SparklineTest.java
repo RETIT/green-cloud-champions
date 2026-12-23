@@ -95,6 +95,15 @@ class SparklineTest {
         assertFalse(points.get(3).has("change"), "The previous month has no data");
     }
 
+    @Test
+    void sameDailyEmissionsAreNoChange() throws Exception {
+        // 1.234567 kg per day, as stored
+        JsonNode points = new ObjectMapper().readTree(sparkline(38.2716, 37.0370).points());
+
+        assertEquals("0.0%", points.get(1).get("change").asText());
+        assertEquals("neutral", points.get(1).get("trend").asText());
+    }
+
     /** Of the months ending with June 2026, null for those without data. */
     private static Sparkline sparkline(Double... totals) {
         List<String> periods = Periods.window("2026-06", totals.length);

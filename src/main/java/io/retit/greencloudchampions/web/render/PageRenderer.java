@@ -7,6 +7,7 @@ import io.retit.greencloudchampions.leaderboard.Dashboard;
 import io.retit.greencloudchampions.region.RegionCatalog;
 import io.retit.greencloudchampions.web.format.Format;
 import io.retit.greencloudchampions.web.model.MapPage;
+import io.retit.greencloudchampions.web.model.SortOrder;
 import io.retit.greencloudchampions.web.model.Summary;
 import io.retit.greencloudchampions.web.model.TeamCard;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -102,7 +103,7 @@ public class PageRenderer {
         Summary summary = Summary.of(dashboard.summary());
         return switch (view) {
             case LEADERBOARD -> Templates.leaderboard(layout, summary,
-                    dashboard.leaderboard().teams().stream().map(TeamCard::of).toList(),
+                    TeamCard.listOf(dashboard.leaderboard().teams()), List.of(SortOrder.values()),
                     dashboard.isEmpty());
             case MAP -> {
                 MapPage page = MapPage.of(dashboard, regionCatalog);

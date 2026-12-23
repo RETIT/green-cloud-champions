@@ -1,8 +1,8 @@
 package io.retit.greencloudchampions.achievement;
 
 /**
- * The kinds of achievements. Except for {@link #CUSTOM}, they are granted by
- * {@code AchievementService}, which documents the rules.
+ * The kinds of achievements. Except for {@link #CUSTOM}, they are awarded by the
+ * {@link AchievementRules}.
  */
 public enum AchievementType {
 

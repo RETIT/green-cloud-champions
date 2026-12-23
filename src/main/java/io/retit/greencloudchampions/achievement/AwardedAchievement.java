@@ -21,9 +21,9 @@ public record AwardedAchievement(
         AchievementType type = achievement.type;
         return new AwardedAchievement(
                 achievement.id, type, achievement.title, achievement.description,
-                type != null ? AchievementService.criteria(type) : null,
+                type != null ? AchievementRules.criteria(type) : null,
                 achievement.badgeIcon, achievement.period, achievement.threshold,
-                type != null ? AchievementService.tier(type, achievement.threshold) : null,
+                type != null ? AchievementRules.tier(type, achievement.threshold) : null,
                 achievement.measuredValue);
     }
 

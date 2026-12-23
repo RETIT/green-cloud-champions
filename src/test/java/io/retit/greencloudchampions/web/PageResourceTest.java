@@ -101,8 +101,12 @@ class PageResourceTest {
         assertTrue(html.contains("950 kg"), "The total, 50 + 3 × 300 kg");
         assertTrue(html.contains("Carbon Footprint Leaderboard"));
         assertTrue(html.contains("4 teams · " + format(period)));
-        assertTrue(html.contains("<details class=\"card rank-1\" style=\"--team-color: #4CAF50\">"),
+        assertTrue(html.contains("<details class=\"card rank-1\" style=\"--team-color: #4CAF50\""
+                        + " data-rank-reduction=\"1\" data-rank-saved=\"1\" data-rank-total=\"1\">"),
                 "Team Alpha should be the first");
+        assertTrue(html.contains("<option value=\"reduction\" selected>Biggest reduction</option>"), html);
+        assertTrue(html.contains("<option value=\"saved\">Most CO₂e saved</option>"), html);
+        assertTrue(html.contains("<option value=\"total\">Lowest CO₂e total</option>"), html);
         assertTrue(html.indexOf("Team Alpha") < html.indexOf("Team Beta"));
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/\" aria-current=\"page\">"));
         assertTrue(html.contains("<a class=\"nav-link\" href=\"/map\">"));
@@ -151,20 +155,20 @@ class PageResourceTest {
         assertTrue(pageService.refresh());
 
         List<MatchResult> entries = Pattern.compile(
-                        "<details class=\"team-entry[^\"]*\" name=\"map-team\" data-selection=\"(\\w+)\"( open)?>(.*?)</details>",
+                        "<details class=\"team-entry\" name=\"map-team\" data-selection=\"(\\w+)\"( open)?>(.*?)</details>",
                         Pattern.DOTALL)
                 .matcher(getHtml("/map")).results().toList();
 
         assertEquals(5, entries.size(), "All teams, then the 4 teams");
         List<String> selections = entries.stream().map(entry -> entry.group(1)).toList();
         assertEquals("all", selections.getFirst());
-        assertEquals(teamId("Team Alpha"), selections.get(1));
+        assertEquals(teamId("Team Alpha"), selections.getLast(), "The lowest emissions");
         assertEquals(5, Set.copyOf(selections).size(), "One of its own for each entry: " + selections);
         assertTrue(entries.stream().allMatch(entry -> entry.group(2) == null), "None should be open");
         String all = entries.get(0).group(3);
         assertTrue(all.contains("<span class=\"team-name\">All teams</span>"), all);
         assertTrue(all.contains("<span class=\"entry-total\">950 kg</span>"), all);
-        String alpha = entries.get(1).group(3);
+        String alpha = entries.getLast().group(3);
         assertTrue(alpha.contains("<span class=\"team-name\">Team Alpha</span>"), alpha);
         assertTrue(alpha.contains("<span>AWS 50 kg</span>"), alpha);
         assertTrue(alpha.contains("<tbody data-location=\"frankfurt\">"), alpha);
@@ -389,7 +393,7 @@ class PageResourceTest {
         assertTrue(leaderboard.contains("Company CO₂e in " + format(period)), leaderboard);
         assertTrue(leaderboard.contains("Reduction Champion"));
         assertTrue(leaderboard.contains("<a class=\"nav-link\" href=\"/demo/map\">"));
-        assertFalse(leaderboard.contains("<select"), "Demo data has only one period");
+        assertFalse(leaderboard.contains("period-form"), "Demo data has only one period");
 
         String map = getHtml("/demo/map");
         assertTrue(map.contains("Demo data:"));

@@ -51,7 +51,17 @@ class LeaderboardCalculatorTest {
         assertEquals(75, entry.emissions().totalCo2Kg());
         assertEquals(100, entry.previousCo2Kg());
         assertEquals(25, entry.reductionPercent(), 1e-9);
+        assertEquals(25, entry.savedCo2Kg(), 1e-9);
         assertEquals(25, entry.companySharePercent(), 1e-9);
+    }
+
+    @Test
+    void leaderboard_savesAtThePreviousDailyRate() {
+        RankedTeam entry = new LeaderboardCalculator("2026-02", List.of(),
+                List.of(team(1, Map.of("2026-01", total(310), "2026-02", total(252)))))
+                .leaderboard(Map.of()).teams().getFirst();
+
+        assertEquals(28, entry.savedCo2Kg(), 1e-9, "1 kg per day less than in January, over February's 28 days");
     }
 
     @Test
@@ -62,6 +72,7 @@ class LeaderboardCalculatorTest {
         assertNull(entry.emissions().totalCo2Kg());
         assertNull(entry.previousCo2Kg());
         assertNull(entry.reductionPercent());
+        assertNull(entry.savedCo2Kg());
         assertNull(entry.companySharePercent());
         assertEquals(List.of(PREVIOUS, PERIOD), entry.history().stream().map(HistoryPoint::period).toList());
         assertEquals(100, entry.history().getFirst().emissions().totalCo2Kg());
@@ -153,9 +164,11 @@ class LeaderboardCalculatorTest {
 
     @Test
     void summary_withoutPreviousData_hasNoReduction() {
-        CompanySummary summary = calculator(team(1, Map.of(PERIOD, total(10)))).summary();
-        assertNull(summary.previousTotalCo2Kg());
-        assertNull(summary.reductionPercent());
+        for (int co2Kg : List.of(10, 0)) {
+            CompanySummary summary = calculator(team(1, Map.of(PERIOD, total(co2Kg)))).summary();
+            assertNull(summary.previousTotalCo2Kg());
+            assertNull(summary.reductionPercent());
+        }
     }
 
     @Test
