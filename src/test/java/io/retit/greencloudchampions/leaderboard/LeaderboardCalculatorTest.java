@@ -164,9 +164,11 @@ class LeaderboardCalculatorTest {
 
     @Test
     void summary_withoutPreviousData_hasNoReduction() {
-        CompanySummary summary = calculator(team(1, Map.of(PERIOD, total(10)))).summary();
-        assertNull(summary.previousTotalCo2Kg());
-        assertNull(summary.reductionPercent());
+        for (int co2Kg : List.of(10, 0)) {
+            CompanySummary summary = calculator(team(1, Map.of(PERIOD, total(co2Kg)))).summary();
+            assertNull(summary.previousTotalCo2Kg());
+            assertNull(summary.reductionPercent());
+        }
     }
 
     @Test

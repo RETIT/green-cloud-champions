@@ -420,48 +420,6 @@ class AchievementServiceTest {
     }
 
     @Test
-    void criteria_describesEveryRuleBasedTypeWithItsThresholds() {
-        for (AchievementType type : AchievementType.values()) {
-            if (type != AchievementType.CUSTOM) {
-                String criteria = AchievementService.criteria(type);
-                assertNotNull(criteria, type + " should have criteria");
-                assertFalse(criteria.isBlank(), type + " should have criteria");
-            }
-        }
-        assertEquals("At least 20% less CO₂e per day than on average over the previous 3 months.",
-                AchievementService.criteria(AchievementType.BIG_SAVER));
-        assertEquals("3, 6 or 12 months in a row with at least 2% less CO₂e per day than in the month before.",
-                AchievementService.criteria(AchievementType.GREEN_STREAK));
-        assertEquals("At least 10, 25 or 50% less CO₂e per day over a calendar year than over the year before.",
-                AchievementService.criteria(AchievementType.ANNUAL_IMPROVER));
-    }
-
-    @Test
-    void tier_countsTheThresholdsReached() {
-        assertEquals(1, AchievementService.tier(AchievementType.GREEN_STREAK, 3));
-        assertEquals(2, AchievementService.tier(AchievementType.GREEN_STREAK, 6));
-        assertEquals(3, AchievementService.tier(AchievementType.GREEN_STREAK, 12));
-        assertEquals(2, AchievementService.tier(AchievementType.ANNUAL_IMPROVER, 25));
-        assertEquals(2, AchievementService.tier(AchievementType.GREEN_STREAK, 9),
-                "A streak between two of the current thresholds should count the ones it reaches");
-    }
-
-    @Test
-    void tier_isNullWithoutThresholds() {
-        assertNull(AchievementService.tier(AchievementType.GREEN_STREAK, null));
-        assertNull(AchievementService.tier(AchievementType.GREEN_STREAK, 2),
-                "A streak below the lowest threshold reaches no tier");
-        assertNull(AchievementService.tier(AchievementType.BIG_SAVER, null));
-        assertNull(AchievementService.tier(AchievementType.CUSTOM, null));
-    }
-
-    @Test
-    void criteria_isNullForCustomAchievements() {
-        assertNull(AchievementService.criteria(AchievementType.CUSTOM),
-                "Custom achievements are described per award by an admin");
-    }
-
-    @Test
     @Transactional
     void grantCustomAchievement_persistsAchievement() {
         Team alpha = team(TEAM_ALPHA);

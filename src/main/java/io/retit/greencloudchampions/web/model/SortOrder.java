@@ -1,5 +1,6 @@
 package io.retit.greencloudchampions.web.model;
 
+import io.retit.greencloudchampions.emissions.Reductions;
 import io.retit.greencloudchampions.leaderboard.RankedTeam;
 
 import java.util.Comparator;
@@ -45,7 +46,7 @@ public enum SortOrder {
 
     /** Teams without a value last, ties by the lowest total. */
     private static Comparator<RankedTeam> largestFirst(Function<RankedTeam, Double> value) {
-        return Comparator.comparing(value, Comparator.nullsLast(Comparator.reverseOrder()))
+        return Comparator.comparing(value, Comparator.nullsLast(Reductions.ORDER.reversed()))
                 .thenComparingInt(RankedTeam::rank);
     }
 }

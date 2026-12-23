@@ -1,5 +1,7 @@
 package io.retit.greencloudchampions.emissions;
 
+import java.util.Comparator;
+
 /**
  * Reductions between periods, based on daily averages rather than totals, so that months
  * of different length are comparable: a 28-day February with the same daily emissions as
@@ -16,19 +18,26 @@ public final class Reductions {
      */
     private static final double ROUNDING_ERROR_KG = 0.001;
 
+    /**
+     * Smallest first, for percentages and kg. Compares only 6 decimals, as equal reductions of
+     * different totals can differ by floating-point rounding errors.
+     */
+    public static final Comparator<Double> ORDER =
+            Comparator.comparingLong(reduction -> Math.round(reduction * 1_000_000));
+
     private Reductions() {
     }
 
     /**
      * {@link #percent} from {@code previousCo2Kg} in the period before {@code period} to
-     * {@code co2Kg}, 0 if they only differ by rounding errors.
+     * {@code co2Kg}, 0 if they only differ by rounding errors, also if both are 0.
      */
     public static Double fromPrevious(String period, Double previousCo2Kg, Double co2Kg) {
-        Double percent = percent(perDay(previousCo2Kg, Periods.previous(period)), perDay(co2Kg, period));
-        if (percent != null && savedKgFromPrevious(period, previousCo2Kg, co2Kg) == 0) {
+        Double savedKg = savedKgFromPrevious(period, previousCo2Kg, co2Kg);
+        if (savedKg != null && savedKg == 0) {
             return 0.0;
         }
-        return percent;
+        return percent(perDay(previousCo2Kg, Periods.previous(period)), perDay(co2Kg, period));
     }
 
     /**
@@ -43,12 +52,8 @@ public final class Reductions {
         return savedKg;
     }
 
-    /** Null if {@code entry} or its total is missing. */
-    public static Double perDay(CarbonEntry entry) {
-        return entry != null ? perDay(entry.totalCo2Kg, entry.period) : null;
-    }
-
-    private static Double perDay(Double co2Kg, String period) {
+    /** Null if {@code co2Kg} is null. */
+    public static Double perDay(Double co2Kg, String period) {
         return co2Kg != null ? co2Kg / Periods.lengthInDays(period) : null;
     }
 

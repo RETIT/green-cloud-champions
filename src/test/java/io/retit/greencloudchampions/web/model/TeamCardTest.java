@@ -11,6 +11,9 @@ import io.retit.greencloudchampions.leaderboard.RankedTeam;
 import io.retit.greencloudchampions.team.TeamInfo;
 import io.retit.greencloudchampions.web.format.Trend;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -131,21 +134,27 @@ class TeamCardTest {
                 new TeamCard.Rank("total", 2)), cards.get(2).ranks());
     }
 
-    @Test
-    void listOf_ranksATeamThatStayedAtZeroAboveAGrowingOneBySavedKg() {
-        String period = "2026-08";
-        String previous = "2026-07";
-        Map<String, Integer> savedRanks = TeamCard.listOf(new LeaderboardCalculator(period, List.of(), List.of(
-                emissions(1, "Zero", Map.of(previous, 0.0, period, 0.0)),
-                emissions(2, "Growing", Map.of(previous, 100.0, period, 200.0)),
-                emissions(3, "Saving", Map.of(previous, 100.0, period, 90.0)),
-                emissions(4, "New", Map.of(period, 10.0))))
-                .leaderboard(Map.of()).teams()).stream()
-                .collect(Collectors.toMap(TeamCard::name, card -> card.ranks().stream()
-                        .filter(rank -> rank.order().equals(SortOrder.SAVED.key))
-                        .findFirst().orElseThrow().rank()));
+    @ParameterizedTest
+    @EnumSource(names = {"REDUCTION", "SAVED"})
+    void listOf_ranksATeamThatStayedAtZeroAboveAGrowingOne(SortOrder order) {
+        Map<String, Integer> ranks = ranksBy(order, "2026-08",
+                emissions(1, "Zero", Map.of("2026-07", 0.0, "2026-08", 0.0)),
+                emissions(2, "Growing", Map.of("2026-07", 100.0, "2026-08", 200.0)),
+                emissions(3, "Saving", Map.of("2026-07", 100.0, "2026-08", 90.0)),
+                emissions(4, "New", Map.of("2026-08", 10.0)));
 
-        assertEquals(Map.of("Saving", 1, "Zero", 2, "Growing", 3, "New", 4), savedRanks);
+        assertEquals(Map.of("Saving", 1, "Zero", 2, "Growing", 3, "New", 4), ranks);
+    }
+
+    /** As doubles, the reductions of the large team are slightly larger. */
+    @ParameterizedTest
+    @CsvSource({"REDUCTION, 300, 270", "SAVED, 1000, 990"})
+    void listOf_ranksTheSameReductionByTheLowestTotal(SortOrder order, double july, double august) {
+        Map<String, Integer> ranks = ranksBy(order, "2026-08",
+                emissions(1, "Large", Map.of("2026-07", july, "2026-08", august)),
+                emissions(2, "Small", Map.of("2026-07", 100.0, "2026-08", 90.0)));
+
+        assertEquals(Map.of("Small", 1, "Large", 2), ranks);
     }
 
     @Test
@@ -179,6 +188,15 @@ class TeamCardTest {
     private static RankedTeam ranked(int rank, String name, Double reductionPercent, Double savedCo2Kg) {
         return new RankedTeam(rank, new TeamInfo((long) rank, name, "#4CAF50", null), Emissions.NONE,
                 null, reductionPercent, savedCo2Kg, null, EmissionsByRegion.NONE, List.of(), List.of());
+    }
+
+    /** By team name. */
+    private static Map<String, Integer> ranksBy(SortOrder order, String period, TeamEmissions... teams) {
+        return TeamCard.listOf(new LeaderboardCalculator(period, List.of(), List.of(teams))
+                .leaderboard(Map.of()).teams()).stream()
+                .collect(Collectors.toMap(TeamCard::name, card -> card.ranks().stream()
+                        .filter(rank -> rank.order().equals(order.key))
+                        .findFirst().orElseThrow().rank()));
     }
 
     private static TeamEmissions emissions(long id, String name, Map<String, Double> co2KgByPeriod) {

@@ -53,8 +53,9 @@ mvn quarkus:dev
 The pages `/demo` and `/demo/map` show four made-up teams with generated AWS,
 Azure and GCP emissions for the 13 months up to the previous month. They work
 in every mode, also in the packaged application, and don't touch the database.
-The values are random, but each team always gets the same curve. The
-achievements are fixed per team instead of being evaluated from the values.
+The values are made up, and each team always gets the same curve. They are
+chosen so that every team ranks differently in each sort order. The
+achievements are evaluated from the values, by the same rules as the real ones.
 
 ## Dev mode
 

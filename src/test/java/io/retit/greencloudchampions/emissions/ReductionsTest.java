@@ -18,6 +18,8 @@ class ReductionsTest {
             # Sums of several rounded amounts
             2026-03, 34.5681,     38.2713
             2026-08, 100000.0001, 100000.0004
+            # No emissions
+            2026-08, 0,           0
             """)
     void fromPrevious_ofEqualDailyEmissions_isZeroDespiteRounding(String period, double previous, double current) {
         assertEquals(0.0, Reductions.fromPrevious(period, previous, current));
@@ -33,7 +35,7 @@ class ReductionsTest {
     @Test
     void fromPrevious_withoutAPreviousTotal_isNull() {
         assertNull(Reductions.fromPrevious("2026-08", null, 1.0));
-        assertNull(Reductions.fromPrevious("2026-08", 0.0, 0.0));
+        assertNull(Reductions.fromPrevious("2026-08", 0.0, 50.0));
         assertNull(Reductions.savedKgFromPrevious("2026-08", null, 1.0));
     }
 
