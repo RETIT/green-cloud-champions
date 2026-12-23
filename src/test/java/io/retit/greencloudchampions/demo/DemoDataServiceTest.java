@@ -136,6 +136,17 @@ class DemoDataServiceTest {
                 .noneMatch(achievement -> achievement.type() == AchievementType.PERSONAL_BEST));
     }
 
+    @Test
+    void personalBest_forExactlyTheRequiredReduction() {
+        long delta = 4L;
+        // Per day: 0.5 kg in January, the lowest so far, and 0.475 kg in February
+        Map<Long, Map<String, Emissions>> emissions = Map.of(delta, Map.of(
+                "2025-08", total(31), "2025-09", total(30), "2025-10", total(31), "2025-11", total(30),
+                "2025-12", total(31), "2026-01", total(15.5), "2026-02", total(13.3)));
+
+        assertTrue(DemoDataService.isEarned(AchievementType.PERSONAL_BEST, delta, "2026-02", emissions));
+    }
+
     /**
      * The demo data has no such case: no candidate with a positive reduction is beaten by
      * another team. So the rule is tested on data of its own.
@@ -161,6 +172,21 @@ class DemoDataServiceTest {
         Map<Long, Map<String, Emissions>> deltaOnly = Map.of(delta, emissions.get(delta));
         assertTrue(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, delta, "2026-02", deltaOnly));
         assertTrue(DemoDataService.isEarned(AchievementType.MOST_CO2_SAVED, delta, "2026-02", deltaOnly));
+    }
+
+    @Test
+    void highestReduction_countsTeamsWithoutATotalInTheCompanysEmissions() {
+        long delta = 4L;
+        long gamma = 3L;
+        long beta = 2L;
+        // Delta has 1.02 % of the previous month's emissions without Beta, but 0.24 % with it
+        Map<Long, Map<String, Emissions>> emissions = Map.of(
+                delta, Map.of("2026-01", total(3.1), "2026-02", total(1.4)),
+                gamma, Map.of("2026-01", total(300), "2026-02", total(250)),
+                beta, Map.of("2026-01", total(1000), "2026-02", Emissions.NONE));
+
+        assertFalse(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, delta, "2026-02", emissions));
+        assertTrue(DemoDataService.isEarned(AchievementType.HIGHEST_REDUCTION, gamma, "2026-02", emissions));
     }
 
     private static Emissions total(double co2Kg) {

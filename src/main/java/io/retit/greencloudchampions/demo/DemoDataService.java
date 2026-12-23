@@ -189,12 +189,14 @@ public class DemoDataService {
         Map<Long, Double> savedKg = new HashMap<>();
         List<Double> companyPreviousCo2Kg = new ArrayList<>();
         for (Map.Entry<Long, Map<String, Emissions>> team : emissionsByTeam.entrySet()) {
+            if (team.getValue().containsKey(month)) {
+                companyPreviousCo2Kg.add(total(team.getValue(), previous));
+            }
             Double before = perDay(team.getValue(), previous);
             Double now = perDay(team.getValue(), month);
             if (before == null || now == null) {
                 continue;
             }
-            companyPreviousCo2Kg.add(total(team.getValue(), previous));
             reductionPercent.put(team.getKey(), Reductions.percent(before, now));
             savedKg.put(team.getKey(), (before - now) * Periods.lengthInDays(month));
         }
@@ -216,7 +218,7 @@ public class DemoDataService {
                 Double reduction = earlier.size() < AchievementService.PERSONAL_BEST_MIN_EARLIER_MONTHS
                         ? null
                         : Reductions.percent(Collections.min(earlier), perDay(emissions, month));
-                yield reduction != null && reduction >= AchievementService.PERSONAL_BEST_MIN_PERCENT;
+                yield AchievementService.reaches(reduction, AchievementService.PERSONAL_BEST_MIN_PERCENT);
             }
             default -> throw new IllegalArgumentException("Demo achievements of type " + type + " are not checked");
         };

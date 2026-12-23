@@ -261,6 +261,18 @@ class AchievementServiceTest {
 
     @Test
     @Transactional
+    void greenStreak_reductionsOfExactlyTheMinimumCount() {
+        Team alpha = team(TEAM_ALPHA);
+        // 2% less per month, slightly below that as doubles
+        createMonths(alpha, "2025-01", 10, 9.8, 9.604, 9.41192);
+
+        achievementService.evaluateAchievements("2025-04");
+
+        assertEquals(1, achievementsOf(alpha, AchievementType.GREEN_STREAK).size());
+    }
+
+    @Test
+    @Transactional
     void greenStreak_gapInHistoryEndsStreak() {
         Team alpha = team(TEAM_ALPHA);
         // 2025-03 is missing, so only the reduction in 2025-05 counts

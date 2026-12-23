@@ -1,34 +1,29 @@
 package io.retit.greencloudchampions.web.format;
 
-/** The direction of a reduction, also of one that rounds to 0.0%. */
+/** Whether a reduction is good, bad or too small to matter. */
 public enum Trend {
 
     /** A reduction. */
-    POSITIVE("positive", "↓ ", "📉"),
+    POSITIVE("positive", "📉"),
 
     /** An increase. */
-    NEGATIVE("negative", "↑ ", "📈"),
+    NEGATIVE("negative", "📈"),
 
-    NEUTRAL("neutral", "", "➖");
+    /** A change below {@link #NEUTRAL_LIMIT_PERCENT} in either direction, or an unknown one. */
+    NEUTRAL("neutral", "➖");
 
-    /**
-     * Reductions calculated from equal daily averages can be off zero by floating-point
-     * rounding errors, far below any real change.
-     */
-    private static final double ROUNDING_ERROR_PERCENT = 1e-9;
+    static final double NEUTRAL_LIMIT_PERCENT = 0.5;
 
     public final String cssClass;
-    public final String arrow;
     public final String icon;
 
-    Trend(String cssClass, String arrow, String icon) {
+    Trend(String cssClass, String icon) {
         this.cssClass = cssClass;
-        this.arrow = arrow;
         this.icon = icon;
     }
 
     public static Trend of(Double reductionPercent) {
-        if (!Format.isFinite(reductionPercent) || Math.abs(reductionPercent) < ROUNDING_ERROR_PERCENT) {
+        if (!Format.isFinite(reductionPercent) || Math.abs(reductionPercent) < NEUTRAL_LIMIT_PERCENT) {
             return NEUTRAL;
         }
         return reductionPercent > 0 ? POSITIVE : NEGATIVE;

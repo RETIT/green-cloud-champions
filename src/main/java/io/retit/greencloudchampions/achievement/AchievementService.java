@@ -37,6 +37,17 @@ public class AchievementService {
 
     private static final Logger LOG = Logger.getLogger(AchievementService.class);
 
+    /** Far above the rounding errors of calculated percentages, and far below any real change. */
+    private static final double ROUNDING_ERROR_PERCENT = 1e-9;
+
+    /**
+     * Whether {@code percent} is at least {@code minPercent}, also if it is exactly that but
+     * calculated slightly too low due to floating-point rounding errors. False if null.
+     */
+    public static boolean reaches(Double percent, double minPercent) {
+        return percent != null && percent >= minPercent - ROUNDING_ERROR_PERCENT;
+    }
+
     /**
      * Reduction Champion: teams below this share of the company's emissions in the
      * previous month do not compete, as small footprints swing by large percentages.
@@ -46,16 +57,14 @@ public class AchievementService {
     /**
      * Tells by a team's total in the previous month whether it competes for the Reduction
      * Champion, given the previous month's totals of all teams with data for the month.
-     * Compares totals rather than daily averages, and sums them in a fixed order, so that
-     * the demo data and the awards round alike and agree on teams right at the minimum share.
      */
     public static Predicate<Double> highestReductionCompetitors(Collection<Double> companyPreviousCo2Kg) {
-        double minCo2Kg = companyPreviousCo2Kg.stream()
+        double companyCo2Kg = companyPreviousCo2Kg.stream()
                 .filter(Objects::nonNull)
-                .sorted()
                 .mapToDouble(Double::doubleValue)
-                .sum() * HIGHEST_REDUCTION_MIN_SHARE_PERCENT / 100.0;
-        return co2Kg -> co2Kg != null && co2Kg >= minCo2Kg;
+                .sum();
+        return co2Kg -> co2Kg != null
+                && reaches(co2Kg / companyCo2Kg * 100.0, HIGHEST_REDUCTION_MIN_SHARE_PERCENT);
     }
 
     /** Big Saver: the number of previous months the baseline averages over. */
@@ -200,7 +209,7 @@ public class AchievementService {
         List<String> baseline = Periods.window(Periods.previous(period), BIG_SAVER_BASELINE_MONTHS);
         for (TeamHistory history : histories) {
             Double reduction = Reductions.percent(history.perDayOver(baseline), history.perDay(period));
-            if (reduction != null && reduction >= BIG_SAVER_MIN_PERCENT) {
+            if (reaches(reduction, BIG_SAVER_MIN_PERCENT)) {
                 grant(history.team(), AchievementType.BIG_SAVER, period, null, reduction);
             }
         }
@@ -235,8 +244,7 @@ public class AchievementService {
     }
 
     private static boolean isStreakMonth(TeamHistory history, String period) {
-        Double reduction = history.reduction(period);
-        return reduction != null && reduction >= GREEN_STREAK_MIN_PERCENT;
+        return reaches(history.reduction(period), GREEN_STREAK_MIN_PERCENT);
     }
 
     /**
@@ -255,7 +263,7 @@ public class AchievementService {
                 continue;
             }
             Double reduction = Reductions.percent(Collections.min(earlier), history.perDay(period));
-            if (reduction != null && reduction >= PERSONAL_BEST_MIN_PERCENT) {
+            if (reaches(reduction, PERSONAL_BEST_MIN_PERCENT)) {
                 grant(history.team(), AchievementType.PERSONAL_BEST, period, null, reduction);
             }
         }
@@ -283,7 +291,7 @@ public class AchievementService {
     /** The highest of {@code thresholds} that {@code value} reaches, if any. */
     private static Optional<Integer> highestThreshold(List<Integer> thresholds, double value) {
         return thresholds.stream()
-                .filter(threshold -> value >= threshold)
+                .filter(threshold -> reaches(value, threshold))
                 .max(Integer::compare);
     }
 

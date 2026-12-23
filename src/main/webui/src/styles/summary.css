@@ -40,6 +40,9 @@
 .summary-card .value.negative {
   color: var(--retit-red);
 }
+.summary-card .value.neutral {
+  color: var(--retit-text-light);
+}
 
 .summary-card .label {
   font-size: 0.72em;

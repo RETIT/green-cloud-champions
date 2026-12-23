@@ -49,15 +49,36 @@ public final class Format {
     }
 
     /**
-     * E.g. "↓ 5.0%" for a reduction, "↑ 5.0%" for an increase and "↑ < 0.1%" for one that
-     * would read as 0.0%.
+     * E.g. "↓ 5.0%" for a reduction, "↑ 5.0%" for an increase, "< 0.50%" for a
+     * {@link Trend#NEUTRAL neutral} change and "0.0%" for none.
      */
     public static String reduction(Double percent) {
         if (!isFinite(percent)) {
             return EMPTY;
         }
-        Trend trend = Trend.of(percent);
-        return trend.arrow + (trend == Trend.NEUTRAL ? percent(0.0) : percentAboveZero(Math.abs(percent)));
+        if (percent == 0) {
+            return percent(0.0);
+        }
+        return Trend.of(percent) == Trend.NEUTRAL
+                ? "< " + percent(Trend.NEUTRAL_LIMIT_PERCENT, 2)
+                : arrow(percent) + percent(Math.abs(percent));
+    }
+
+    /**
+     * With the kg after the percent, unless unchanged: e.g. "↓ 5.0% · 12 kg", or
+     * "< 0.50% · ↓ 12 kg" for a neutral change, whose percent has no arrow. Only the kg,
+     * e.g. "↑ 12 kg", for an increase from 0 kg, which has no percent.
+     */
+    public static String reduction(Double percent, Double savedKg) {
+        if (!isFinite(percent) && isFinite(savedKg)) {
+            return savedKg == 0 ? percent(0.0) : arrow(savedKg) + co2(Math.abs(savedKg));
+        }
+        String reduction = reduction(percent);
+        if (!isFinite(percent) || percent == 0 || !isFinite(savedKg)) {
+            return reduction;
+        }
+        String kgArrow = Trend.of(percent) == Trend.NEUTRAL ? arrow(savedKg) : "";
+        return reduction + " · " + kgArrow + co2(Math.abs(savedKg));
     }
 
     /** Formats a YYYY-MM period, e.g. as "March 2026". */
@@ -75,6 +96,10 @@ public final class Format {
 
     public static BigDecimal round(double value, int digits) {
         return BigDecimal.valueOf(value).setScale(digits, RoundingMode.HALF_UP);
+    }
+
+    private static String arrow(double reduction) {
+        return reduction > 0 ? "↓ " : "↑ ";
     }
 
     private static String percentAboveZero(double percent) {

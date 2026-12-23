@@ -54,12 +54,8 @@ public record TeamCard(
             return new Reduction(Trend.of(percent), Format.reduction(percent));
         }
 
-        /** With the kg after the percent, both after the trend's arrow, e.g. "↓ 5.0% · 12 kg", unless neutral. */
         static Reduction of(Double percent, Double savedKg) {
-            Reduction reduction = of(percent);
-            return reduction.trend != Trend.NEUTRAL && Format.isFinite(savedKg)
-                    ? new Reduction(reduction.trend, reduction.text + " · " + Format.co2(Math.abs(savedKg)))
-                    : reduction;
+            return new Reduction(Trend.of(percent), Format.reduction(percent, savedKg));
         }
     }
 
@@ -67,7 +63,7 @@ public record TeamCard(
     public record Share(String text, String preciseText, double barWidth) {
 
         static Share of(Double percent) {
-            return new Share(Format.percent(percent), Format.percent(percent, 2),
+            return new Share(Format.share(percent), Format.percent(percent, 2),
                     Format.isFinite(percent) ? Math.min(percent, 100) : 0);
         }
     }

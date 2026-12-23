@@ -65,13 +65,25 @@ class TeamCardTest {
     }
 
     @Test
-    void reduction_ofAnIncreaseThatRoundsToZero_keepsTheArrow() {
-        assertEquals(new TeamCard.Reduction(Trend.NEGATIVE, "↑ < 0.1% · 26 kg"), TeamCard.Reduction.of(-0.027, -25.8));
+    void reduction_ofANeutralChange_showsTheArrowWithTheKg() {
+        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "< 0.50% · ↓ 320 kg"), TeamCard.Reduction.of(0.32, 320.0));
+        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "< 0.50% · ↑ 26 kg"), TeamCard.Reduction.of(-0.027, -25.8));
     }
 
     @Test
     void reduction_withoutAChange_leavesOutTheKg() {
-        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "0.0%"), TeamCard.Reduction.of(1e-13, 1e-12));
+        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "0.0%"), TeamCard.Reduction.of(0.0, 0.0));
+    }
+
+    @Test
+    void reduction_fromZero_showsOnlyTheKg() {
+        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "0.0%"), TeamCard.Reduction.of(null, 0.0));
+        assertEquals(new TeamCard.Reduction(Trend.NEUTRAL, "↑ 50 kg"), TeamCard.Reduction.of(null, -50.0));
+    }
+
+    @Test
+    void share_thatWouldReadAsZero_showsThatItIsNot() {
+        assertEquals(new TeamCard.Share("< 0.1%", "0.03%", 0.03), TeamCard.Share.of(0.03));
     }
 
     @Test
@@ -117,6 +129,23 @@ class TeamCardTest {
                 new TeamCard.Rank("total", 3)), cards.get(1).ranks(), "The large team should save the most kg");
         assertEquals(List.of(new TeamCard.Rank("reduction", 3), new TeamCard.Rank("saved", 3),
                 new TeamCard.Rank("total", 2)), cards.get(2).ranks());
+    }
+
+    @Test
+    void listOf_ranksATeamThatStayedAtZeroAboveAGrowingOneBySavedKg() {
+        String period = "2026-08";
+        String previous = "2026-07";
+        Map<String, Integer> savedRanks = TeamCard.listOf(new LeaderboardCalculator(period, List.of(), List.of(
+                emissions(1, "Zero", Map.of(previous, 0.0, period, 0.0)),
+                emissions(2, "Growing", Map.of(previous, 100.0, period, 200.0)),
+                emissions(3, "Saving", Map.of(previous, 100.0, period, 90.0)),
+                emissions(4, "New", Map.of(period, 10.0))))
+                .leaderboard(Map.of()).teams()).stream()
+                .collect(Collectors.toMap(TeamCard::name, card -> card.ranks().stream()
+                        .filter(rank -> rank.order().equals(SortOrder.SAVED.key))
+                        .findFirst().orElseThrow().rank()));
+
+        assertEquals(Map.of("Saving", 1, "Zero", 2, "Growing", 3, "New", 4), savedRanks);
     }
 
     @Test

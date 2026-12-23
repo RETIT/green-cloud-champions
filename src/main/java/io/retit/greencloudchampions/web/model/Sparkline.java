@@ -157,14 +157,17 @@ public record Sparkline(String label, List<Segment> segments, List<Dot> dots, St
     private static Point point(List<HistoryPoint> history, List<Double> values, Plot plot, int i) {
         HistoryPoint month = history.get(i);
         Double value = values.get(i);
-        Double reduction = i > 0 ? Reductions.percent(values.get(i - 1), value) : null;
+        Double totalCo2Kg = month.emissions().totalCo2Kg();
+        Double reduction = i > 0
+                ? Reductions.fromPrevious(month.period(), history.get(i - 1).emissions().totalCo2Kg(), totalCo2Kg)
+                : null;
         // Equal to the value for months of the normalized length
         boolean showsNormalized = value != null && Periods.lengthInDays(month.period()) != NORMALIZED_DAYS;
         return new Point(
                 plot.x(i),
                 value != null ? plot.yPercent(value) : null,
                 Format.period(month.period()),
-                Format.co2(month.emissions().totalCo2Kg()),
+                Format.co2(totalCo2Kg),
                 showsNormalized ? "(" + Format.co2(value) + " per " + NORMALIZED_DAYS + " days)" : null,
                 reduction != null ? Format.reduction(reduction) : null,
                 reduction != null ? Trend.of(reduction).cssClass : null);
